@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import os
 import sys
 from dataclasses import asdict
 
@@ -14,11 +13,12 @@ from tlslab.errors import (
     BadInputError,
     TlslabError,
 )
-from tlslab.labctl import checks, docker
+from tlslab.labctl import checks, docker, report, runner, scenarios
 from tlslab.policy import lint, render
 from tlslab.probe import tls
 
 SEVERITIES = ["low", "medium", "high", "critical"]
+SCENARIOS_FILE = "verify/scenarios.yaml"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -68,8 +68,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = lab_sub.add_parser("check", help="network, web or PKI checks")
     p.add_argument("what", choices=["net", "web", "pki"])
     p = lab_sub.add_parser("scenarios", help="run the scenario matrix")
-    p.add_argument("--group", choices=["core", "routing", "break", "slow", "all"])
-    p.add_argument("--mode", choices=["explicit", "intercept", "both"])
+    p.add_argument("--group", choices=["core", "routing", "break", "slow", "all"], default="core")
+    p.add_argument("--mode", choices=["explicit", "intercept", "both"], default="both")
     p.add_argument("--only", metavar="S01,S02")
     p.add_argument("--report", metavar="FILE")
     p = lab_sub.add_parser("policy-apply", help="render a policy and load it into Squid")
@@ -101,10 +101,40 @@ def _lab(args: argparse.Namespace) -> int:
             return EXIT_FAILED
         print(f"PASS  lab wait: all {len(checks.NODES)} nodes ready")
         return EXIT_OK
+    if args.action == "scenarios":
+        return _scenarios(args)
+    if args.action == "policy-apply":
+        took = runner.policy_apply(args.file, docker.exec_in)
+        print(f"PASS  policy-apply: {args.file} loaded in {took:.1f}s")
+        return EXIT_OK
     if args.action == "check" and args.what in ("net", "web"):
         suite = {"net": checks.NET_CHECKS, "web": checks.WEB_CHECKS}[args.what]
         return _report(checks.run_checks(docker.exec_in, suite))
     return _not_implemented(args)
+
+
+def _scenarios(args: argparse.Namespace) -> int:
+    suite = scenarios.load_suite_file(SCENARIOS_FILE)
+    only = [s.strip() for s in args.only.split(",") if s.strip()] if args.only else None
+    picked = runner.select(suite, args.group, args.mode, only)
+    if not picked:
+        raise BadInputError(f"no scenarios match group={args.group} mode={args.mode}")
+    lab = runner.Lab(
+        exec=docker.exec_in,
+        host=docker.host_exec,
+        apply_policy=lambda path: runner.policy_apply(path, docker.exec_in),
+    )
+    outcomes = runner.run_all(
+        lab, suite, picked, on_result=lambda o: print(report.line(o), flush=True)
+    )
+    title = f"group {args.group}, mode {args.mode}" + (f", only {args.only}" if only else "")
+    if args.report:
+        render.write_atomic(args.report, report.markdown(outcomes, title))
+    passed = sum(o.ok for o in outcomes)
+    print(
+        f"{passed}/{len(outcomes)} passed" + (f", report in {args.report}" if args.report else "")
+    )
+    return EXIT_OK if passed == len(outcomes) else EXIT_FAILED
 
 
 def _load_pins(path: str) -> dict[str, str]:
@@ -161,21 +191,10 @@ def _policy(args: argparse.Namespace) -> int:
         print(f"tlslab: {args.file}: {lint.summary(findings)}", file=sys.stderr)
         return EXIT_BAD_INPUT
     if args.out:
-        write_atomic(args.out, text)
+        render.write_atomic(args.out, text)
     else:
         sys.stdout.write(text)
     return EXIT_OK
-
-
-def write_atomic(path: str, text: str) -> None:
-    """Write via a temp file and rename, so Squid never reads a half-written include."""
-    tmp = f"{path}.tmp"
-    try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write(text)
-        os.replace(tmp, path)
-    except OSError as exc:
-        raise TlslabError(f"cannot write {path}: {exc.strerror or exc}") from exc
 
 
 HANDLERS = {"lab": _lab, "policy": _policy, "probe": _probe}

@@ -1648,10 +1648,10 @@ Implement `tlslab probe tls` now (section 4, phase 7 uses it heavily). Output is
 Probe behaviour:
 
 1. Connect directly, or through `--proxy` with `http.client.HTTPSConnection(proxy).set_tunnel(host, port)` (tested pattern).
-2. Use `ssl.create_default_context(cafile=...)` (system trust when no `--cafile`). On `ssl.SSLCertVerificationError` record its `verify_message` as `verify_error`, and `verify_code`, then reconnect with `CERT_NONE` and `check_hostname=False` so the presented cert can still be described.
+2. Use `ssl.create_default_context(cafile=...)` (system trust when no `--cafile`), then clear `ssl.VERIFY_X509_STRICT`. Python 3.13 sets that flag by default, and it rejects the cert on Squid 6.14's error page (no Authority Key Identifier) with verify code 85, while curl, `openssl s_client` and browsers accept it. The probe stands in for an ordinary client. On `ssl.SSLCertVerificationError` record its `verify_message` as `verify_error`, and `verify_code`, then reconnect with `CERT_NONE` and `check_hostname=False` so the presented cert can still be described.
 3. Send `GET --path`, read the whole body, record the status and the first 80 bytes. Squid's block page (template `ERR_SECURE_CONNECT_FAIL`) contains the text `Failed to establish a secure connection` and the line `(TLS code: X509_V_ERR_...)`. Set `squid_block` true when the first is present and `squid_tls_code` from the regex `TLS code: ([A-Z0-9_]+)` (template read from the Squid 6.14 package, not tested end to end).
 4. With `--pin-file`, compare the SPKI SHA-256 (base64) for this host and set `pin_ok`.
-5. Any TLS handshake failure that isn't a verify error sets `error` (for example `"handshake_failure"` for S03) and exits 1.
+5. Any TLS handshake failure that isn't a verify error sets `error` and exits 1. The name is the OpenSSL reason in lower case without the alert prefix. Squid's `terminate` (S03) just closes the connection after the ClientHello, so S03 sees `"unexpected_eof_while_reading"`, not a `handshake_failure` alert.
 
 `tlslab lab check web` runs the probe from noc directly (services zone is routed, not intercepted) with `--cafile /lab/pki/pub-root.crt` and asserts the table below. The verify codes were confirmed with Python 3.13's `ssl` module against the prototype personas.
 
@@ -1983,7 +1983,7 @@ scenarios:
     group: core
     modes: [explicit, intercept]
     probe: {from: client1, host: blocked.ext.test}
-    expect: {error: handshake_failure, squid: {bump: terminate}}
+    expect: {error: unexpected_eof_while_reading, squid: {bump: terminate}}
 
   - id: S04
     title: Expired server cert is blocked
@@ -2171,7 +2171,7 @@ scenarios:
         eventually: {timeout: 420, interval: 15, record: seconds_to_expiry}
         expect: {verified: false, verify_code: 10}
     cleanup:
-      - host: sudo containerlab deploy -t tlslab.clab.yml --reconfigure --node-filter ca,intranet
+      - host: containerlab deploy -t tlslab.clab.yml --reconfigure --node-filter ca,intranet
 ```
 
 Note on L02 cleanup: `--node-filter` support for `deploy --reconfigure` is not tested. If it doesn't work, redeploy the whole lab in the slow job.

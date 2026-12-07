@@ -122,6 +122,10 @@ FAILURES = (OSError, http.client.HTTPException)
 
 def make_context(cafile: str | None, client_cert: str | None, client_key: str | None, verify: bool):
     ctx = ssl.create_default_context(cafile=cafile)
+    # Behave like curl and browsers. Python 3.13 turned on VERIFY_X509_STRICT by default,
+    # which rejects Squid 6.14's error-page certs (no Authority Key Identifier) that
+    # every ordinary client accepts.
+    ctx.verify_flags &= ~ssl.VERIFY_X509_STRICT
     if not verify:
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE

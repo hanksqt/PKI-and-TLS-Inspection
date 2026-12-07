@@ -1,10 +1,12 @@
 """Render a linted decryption policy into a Squid include (deterministic: no timestamps)."""
 
 import hashlib
+import os
 from pathlib import Path
 
 import jinja2
 
+from tlslab.errors import TlslabError
 from tlslab.policy.lint import lint_file, matches_nothing
 from tlslab.policy.model import CERT_PROFILE_KEYS, Finding, Policy
 
@@ -120,3 +122,14 @@ def render_file(path: str) -> tuple[str | None, list[Finding]]:
     if policy is None or any(f.is_error for f in findings):
         return None, findings
     return render(policy, Path(path).name, raw), findings
+
+
+def write_atomic(path: str, text: str) -> None:
+    """Write via a temp file and rename, so Squid never reads a half-written include."""
+    tmp = f"{path}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except OSError as exc:
+        raise TlslabError(f"cannot write {path}: {exc.strerror or exc}") from exc

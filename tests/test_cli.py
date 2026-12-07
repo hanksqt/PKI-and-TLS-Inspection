@@ -28,8 +28,6 @@ INVOCATIONS = [
     ["scan", "--inventory", "inv.yaml", "--fail-on", "high", "--format", "json,md"],
     ["report", "squid-log", "access.log", "--since", "1700000000"],
     ["lab", "check", "pki"],
-    ["lab", "scenarios", "--group", "core", "--mode", "both", "--only", "S01,S02"],
-    ["lab", "policy-apply", "p.yaml"],
     ["lab", "check-scan", "scan.json", "expected.yaml"],
 ]
 

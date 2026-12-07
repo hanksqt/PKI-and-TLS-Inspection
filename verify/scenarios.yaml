@@ -1,0 +1,212 @@
+defaults:
+  proxy: proxy.corp.test:3128
+
+scenarios:
+  - id: S01
+    title: Ordinary site is decrypted
+    group: core
+    modes: [explicit, intercept]
+    probe: {from: client1, host: good.ext.test}
+    expect: {verified: true, issuer_cn: Corp TLS Inspection CA, http_status: 200, squid: {bump: bump}}
+
+  - id: S02
+    title: Finance category is never decrypted
+    group: core
+    modes: [explicit, intercept]
+    probe: {from: client1, host: bank.ext.test}
+    expect: {verified: true, issuer_cn: Lab Public Issuing CA 1, http_status: 200, squid: {bump: splice}}
+
+  - id: S03
+    title: Malware category is terminated
+    group: core
+    modes: [explicit, intercept]
+    probe: {from: client1, host: blocked.ext.test}
+    expect: {error: unexpected_eof_while_reading, squid: {bump: terminate}}
+
+  - id: S04
+    title: Expired server cert is blocked
+    group: core
+    modes: [explicit, intercept]
+    probe: {from: client1, host: expired.ext.test}
+    expect: {verified: true, http_status: 503, squid_block: true,
+             squid: {cert_errors_contains: X509_V_ERR_CERT_HAS_EXPIRED}}
+
+  - id: S05
+    title: Revoked server cert is blocked
+    group: core
+    modes: [explicit, intercept]
+    probe: {from: client1, host: revoked.ext.test}
+    expect: {verified: true, http_status: 503, squid_block: true,
+             squid: {cert_errors_contains: X509_V_ERR_CERT_REVOKED}}
+
+  - id: S06
+    title: Self-signed server gets a forward-untrust cert
+    group: core
+    modes: [explicit, intercept]
+    probe: {from: client1, host: selfsigned.ext.test}
+    expect: {verified: false, verify_code: 18, issuer_cn: selfsigned.ext.test,
+             squid: {cert_errors_contains: X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT}}
+
+  - id: S07
+    title: Wrong-host server cert stays wrong after decryption
+    group: core
+    modes: [explicit, intercept]
+    probe: {from: client1, host: wronghost.ext.test}
+    expect: {verified: false, verify_code: 62, issuer_cn: Corp TLS Inspection CA, squid: {bump: bump}}
+
+  - id: S08
+    title: Incomplete chain is completed by the proxy's intermediate store
+    group: core
+    modes: [explicit, intercept]
+    probe: {from: client1, host: incomplete.ext.test}
+    expect: {verified: true, issuer_cn: Corp TLS Inspection CA, http_status: 200, squid: {bump: bump}}
+
+  - id: S09
+    title: Pinned app is not decrypted and its pin holds
+    group: core
+    modes: [explicit, intercept]
+    probe: {from: client1, host: pinned.ext.test, pin_file: /lab/pki/pins.json}
+    expect: {pin_ok: true, squid: {bump: splice}}
+
+  - id: S10
+    title: Client-cert app is not decrypted and mTLS works
+    group: core
+    modes: [explicit, intercept]
+    probe: {from: client1, host: mtls.ext.test,
+            client_cert: /lab/pki/mtls-client.crt, client_key: /lab/pki/mtls-client.key}
+    expect: {http_status: 200, body_contains: "CN=mtls-client", squid: {bump: splice}}
+
+  - id: S11
+    title: Guest traffic is not decrypted
+    group: core
+    modes: [explicit, intercept]
+    probe: {from: guest1, host: good.ext.test}
+    expect: {verified: true, issuer_cn: Lab Public Issuing CA 1, http_status: 200, squid: {bump: splice}}
+
+  - id: S12
+    title: Guest cannot reach the services zone
+    group: routing
+    tcp_connect: {from: guest1, host: intranet.corp.test, port: 443, timeout: 3}
+    expect: {connected: false, counter_increases: guest_to_services_drop}
+
+  - id: S13
+    title: Internal site uses the corp ACME cert and is not proxied
+    group: routing
+    probe: {from: client1, host: intranet.corp.test, direct: true}
+    expect: {verified: true, issuer_cn: Corp Issuing CA 1, http_status: 200, squid: {absent: true}}
+
+  - id: S14
+    title: QUIC (udp/443) is blocked to force TCP
+    group: routing
+    udp_send: {from: client1, host: 203.0.113.10, port: 443}
+    expect: {counter_increases: quic_drop}
+
+  - id: B01
+    title: Decrypting a pinned app breaks it
+    group: break
+    modes: [explicit]
+    steps:
+      - apply_policy: policy/demos/break-pinning.yaml
+      - probe: {from: client1, host: pinned.ext.test, pin_file: /lab/pki/pins.json}
+        expect: {pin_ok: false, issuer_cn: Corp TLS Inspection CA}
+    cleanup:
+      - apply_policy: policy/decryption.yaml
+
+  - id: B02
+    title: Decrypting an mTLS app breaks client auth
+    group: break
+    modes: [explicit]
+    steps:
+      - apply_policy: policy/demos/break-mtls.yaml
+      - probe: {from: client1, host: mtls.ext.test,
+                client_cert: /lab/pki/mtls-client.crt, client_key: /lab/pki/mtls-client.key}
+        expect: {http_status: 400}
+    cleanup:
+      - apply_policy: policy/decryption.yaml
+
+  - id: B03
+    title: Decrypting guests breaks them (they don't trust the inspection CA)
+    group: break
+    modes: [explicit]
+    steps:
+      - apply_policy: policy/demos/decrypt-guests.yaml
+      - probe: {from: guest1, host: good.ext.test}
+        expect: {verified: false, verify_code: 20, issuer_cn: Corp TLS Inspection CA}
+    cleanup:
+      - apply_policy: policy/decryption.yaml
+
+  - id: B04
+    title: A stale CRL takes down every decrypted site
+    group: break
+    modes: [explicit]
+    steps:
+      - host: scripts/publish_crl.sh --stale
+      - probe: {from: client1, host: good.ext.test}
+        eventually: {timeout: 90, interval: 3, record: seconds_to_outage}
+        expect: {http_status: 503, squid_tls_code: X509_V_ERR_CRL_HAS_EXPIRED}
+      - host: scripts/publish_crl.sh
+      - probe: {from: client1, host: good.ext.test}
+        eventually: {timeout: 90, interval: 3, record: seconds_to_recover}
+        expect: {http_status: 200}
+    cleanup:
+      - host: scripts/publish_crl.sh
+
+  - id: B05
+    title: CRL revocation lands only after a sync cycle
+    group: break
+    modes: [explicit]
+    steps:
+      - probe: {from: client1, host: victim-a.ext.test}
+        expect: {http_status: 200}
+      - host: scripts/revoke.sh victim-a.ext.test
+      - probe: {from: client1, host: victim-a.ext.test}
+        eventually: {timeout: 120, interval: 2, record: seconds_to_block}
+        expect: {http_status: 503, squid_tls_code: X509_V_ERR_CERT_REVOKED}
+
+  - id: B06
+    title: OCSP revocation lands within the validator cache TTL
+    group: break
+    modes: [explicit]
+    steps:
+      - apply_policy: policy/demos/ocsp-only.yaml
+      - probe: {from: client1, host: victim-b.ext.test}
+        expect: {http_status: 200}
+      - host: scripts/revoke.sh victim-b.ext.test
+      - probe: {from: client1, host: victim-b.ext.test}
+        eventually: {timeout: 30, interval: 1, record: seconds_to_block}
+        expect: {http_status: 503, squid_tls_code: X509_V_ERR_CERT_REVOKED}
+    cleanup:
+      - apply_policy: policy/decryption.yaml
+
+  - id: B07
+    title: Forced ACME renewal swaps the intranet cert
+    group: break
+    modes: [explicit]
+    steps:
+      - probe: {from: client1, host: intranet.corp.test, direct: true, save_as: before}
+      - node: {name: intranet, cmd: "step ca renew --force --ca-url https://ca.corp.test:9000 --root /lab/pki/corp-root.crt /etc/tls/intranet.crt /etc/tls/intranet.key"}
+      - node: {name: intranet, cmd: "nginx -s reload"}
+      - probe: {from: client1, host: intranet.corp.test, direct: true}
+        expect: {serial_differs_from: before, verified: true}
+
+  - id: L01
+    title: The renew daemon replaces the 5 minute cert by itself
+    group: slow
+    modes: [explicit]
+    steps:
+      - probe: {from: client1, host: intranet.corp.test, direct: true, save_as: before}
+      - probe: {from: client1, host: intranet.corp.test, direct: true}
+        eventually: {timeout: 400, interval: 10, record: seconds_to_renew}
+        expect: {serial_differs_from: before, verified: true}
+
+  - id: L02
+    title: CA outage lets the cert expire, recovery needs a new ACME order
+    group: slow
+    modes: [explicit]
+    steps:
+      - node: {name: ca, cmd: "pkill step-ca"}
+      - probe: {from: client1, host: intranet.corp.test, direct: true}
+        eventually: {timeout: 420, interval: 15, record: seconds_to_expiry}
+        expect: {verified: false, verify_code: 10}
+    cleanup:
+      - host: containerlab deploy -t tlslab.clab.yml --reconfigure --node-filter ca,intranet
