@@ -534,7 +534,7 @@ Files: `scripts/preflight.sh`.
 3. `docker info` works without sudo.
 4. `containerlab version` works and is at least 0.60.
 5. `openssl version` is 3.x.
-6. `uv run --python 3.13 python -c 'import ssl; assert hasattr(ssl.SSLSocket, "get_unverified_chain")'` works.
+6. `uv run --no-project --python 3.13 python -c 'import ssl; assert hasattr(ssl.SSLSocket, "get_unverified_chain")'` works. `--no-project` stops uv from building and syncing `.venv` once `pyproject.toml` exists.
 7. The repo path does not start with `/mnt/`.
 8. System clock is within 60 s of an HTTP Date header (`curl -sI https://github.com | grep -i ^date`). WSL clocks drift after sleep, and a drifting clock makes valid certs look "not yet valid".
 
