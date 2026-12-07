@@ -10,7 +10,7 @@ MODE    ?= both
 GROUP   ?= core
 ONLY    ?=
 
-.PHONY: help preflight venv lint test pki pki-check stage policy images deploy redeploy wait \
+.PHONY: help preflight venv lint test pki pki-check stage policy images images-check deploy redeploy wait \
         check-net check-web scenarios break slow scan report all destroy status clean \
         revoke crl-stale crl-fresh shell logs golden
 
@@ -68,6 +68,16 @@ images:
 	docker build -t tlslab/ca:latest       -f images/ca/Dockerfile       images/ca
 	docker build -t tlslab/intranet:latest -f images/intranet/Dockerfile images/intranet
 	docker build -t tlslab/client:latest   -f images/client/Dockerfile   .
+
+images-check:
+	docker run --rm tlslab/fw squid -v | grep -q 'Version 6'
+	docker run --rm tlslab/fw squid -v | grep -q -- '--with-openssl'
+	docker run --rm tlslab/fw tlslab-validator --help >/dev/null
+	docker run --rm tlslab/ca step-ca version | grep -q '0\.30\.2'
+	docker run --rm tlslab/intranet step version | grep -q '0\.31\.0'
+	docker run --rm tlslab/client python -c 'import ssl,tlslab; assert hasattr(ssl.SSLSocket,"get_unverified_chain")'
+	docker run --rm tlslab/web nginx -v 2>&1 | grep -q 'nginx/1\.24'
+	@echo "PASS  images-check: all 7 image checks"
 
 deploy:
 	sudo containerlab deploy -t $(TOPO)
