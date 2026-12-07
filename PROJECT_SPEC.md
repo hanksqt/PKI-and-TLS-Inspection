@@ -2222,7 +2222,7 @@ Files: `lab/nodes/fw/crl-sync.sh`, runner additions, `docs/decryption-policy.md`
 
 Commands: `make scenarios GROUP=core MODE=explicit && make scenarios GROUP=break MODE=explicit ONLY=B01,B02,B03,B04,B05`
 
-Acceptance check: all 11 core scenarios pass in explicit mode, and B01 to B05 pass. The B04 report row shows `seconds_to_outage` and `seconds_to_recover`, and B05 shows `seconds_to_block` (expect roughly 30 to 40 s with a 30 s sync interval).
+Acceptance check: all 11 core scenarios pass in explicit mode, and B01 to B05 pass. The B04 report row shows `seconds_to_outage` and `seconds_to_recover`, and B05 shows `seconds_to_block` (anywhere up to about 35 s with a 30 s sync interval, depending on where in the sync cycle the revoke lands; 27 s on the first run).
 
 ### Phase 9: OCSP through a Squid cert validator helper (8 h)
 
