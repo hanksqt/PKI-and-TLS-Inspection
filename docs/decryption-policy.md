@@ -50,6 +50,12 @@ ssl_bump bump step3 all
 
 Everyone gets peeked at step 1, so the SNI is available for the step 2 rules. Only stared sessions reach step 3, and by then Squid holds the real server cert. That lets the forged cert copy the real one's names and dates, and lets the profile judge the real cert before anything gets decrypted.
 
+## Explicit and transparent
+
+The same policy runs in both modes. Clients that know about the proxy send a CONNECT to `proxy.corp.test:3128`. Clients that don't are caught by an nftables `redirect` on fw, which sends corp and guest traffic to the internet on tcp/443 into Squid's intercept port 3129. Squid peeks at the ClientHello for the SNI, so the rulebase sees the same name either way.
+
+Two things look different in transparent mode. The access log's CONNECT line shows the destination IP (`url=203.0.113.10:443`) because there was no CONNECT with a name, so I match log lines by `sni`. And Squid's docs say it only catches a hostname mismatch when generating the cert if the CONNECT carried a name. S07 still fails on the client in transparent mode, because the forged cert copies the server's wrong SAN, so the client's own hostname check catches it.
+
 ## The decryption profile
 
 The profile says what to do about problems with the server's own certificate. It only applies to decrypted sessions. A spliced session goes end to end, so the client does its own checking.

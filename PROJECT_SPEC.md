@@ -1515,8 +1515,8 @@ table ip nat {
   chain prerouting {
     type nat hook prerouting priority dstnat; policy accept;
     # Transparent interception: corp and guest web traffic to the internet goes into Squid.
-    iifname { $CORP, $GUEST } ip daddr $INET_NET tcp dport 443 redirect to :3129
-    iifname { $CORP, $GUEST } ip daddr $INET_NET tcp dport 80  redirect to :3130
+    iifname { $CORP, $GUEST } ip daddr $INET_NET tcp dport 443 counter redirect to :3129
+    iifname { $CORP, $GUEST } ip daddr $INET_NET tcp dport 80  counter redirect to :3130
   }
   chain postrouting {
     type nat hook postrouting priority srcnat; policy accept;
