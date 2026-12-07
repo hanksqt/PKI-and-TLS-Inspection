@@ -2,7 +2,7 @@
 
 The lab runs Squid because a PAN-OS VM needs a license and won't fit on a free GitHub runner. The ideas carry over, though. This page maps what the lab does to the PAN-OS feature that does the same job for SSL Forward Proxy.
 
-I checked every row against Palo Alto's docs in December 2026, mostly the PAN-OS 11.1 admin guide and the 12.2 web interface help. The last column says which source backs it up, or that I couldn't confirm it.
+I checked every row against Palo Alto's docs, mostly the PAN-OS 11.1 admin guide and the 12.2 web interface help. The last column says which source backs it up, or that I couldn't confirm it.
 
 | PAN-OS | Lab | Checked |
 |---|---|---|
