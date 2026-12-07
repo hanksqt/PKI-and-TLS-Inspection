@@ -48,5 +48,24 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install
+        run: pip install -e ".[dev]"
+
       - name: Shell scripts pass shellcheck
         run: shellcheck -e SC1091 scripts/*.sh
+
+      - name: Build and stage the PKI
+        run: |
+          bash scripts/build_pki.sh
+          bash scripts/stage_pki.sh
+
+      - name: openssl assertions
+        run: bash scripts/check_pki.sh
+
+      - name: PKI tests
+        run: pytest -m openssl

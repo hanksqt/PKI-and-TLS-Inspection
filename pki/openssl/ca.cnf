@@ -1,0 +1,117 @@
+# One OpenSSL config for every CA in the lab. Each CA gets its own [ca_<name>]
+# section; scripts pick one with `openssl ca -name ca_<name>`.
+# The paths are relative to $ENV::PKI_OUT, so nothing here is machine specific.
+
+[ default ]
+out = $ENV::PKI_OUT
+
+[ ca_pub_issuing ]
+dir               = $out/pub-issuing
+database          = $dir/index.txt
+serial            = $dir/serial
+crlnumber         = $dir/crlnumber
+new_certs_dir     = $dir/newcerts
+certificate       = $out/pub-issuing.crt
+private_key       = $out/private/pub-issuing.key
+default_md        = sha256
+default_days      = 90
+default_crl_days  = 7
+policy            = policy_any
+unique_subject    = no
+copy_extensions   = none
+email_in_dn       = no
+
+[ ca_pub_root ]
+dir               = $out/pub-root
+database          = $dir/index.txt
+serial            = $dir/serial
+crlnumber         = $dir/crlnumber
+new_certs_dir     = $dir/newcerts
+certificate       = $out/pub-root.crt
+private_key       = $out/private/pub-root.key
+default_md        = sha256
+default_days      = 1825
+default_crl_days  = 30
+policy            = policy_any
+unique_subject    = no
+copy_extensions   = none
+
+[ ca_corp_root ]
+dir               = $out/corp-root
+database          = $dir/index.txt
+serial            = $dir/serial
+crlnumber         = $dir/crlnumber
+new_certs_dir     = $dir/newcerts
+certificate       = $out/corp-root.crt
+private_key       = $out/private/corp-root.key
+default_md        = sha256
+default_days      = 1825
+default_crl_days  = 30
+policy            = policy_any
+unique_subject    = no
+copy_extensions   = none
+
+[ policy_any ]
+commonName        = supplied
+organizationName  = optional
+
+# ---------- extension profiles ----------
+
+[ ext_root ]
+basicConstraints       = critical, CA:true
+keyUsage               = critical, keyCertSign, cRLSign
+subjectKeyIdentifier   = hash
+
+[ ext_pub_issuing ]
+basicConstraints       = critical, CA:true, pathlen:0
+keyUsage               = critical, keyCertSign, cRLSign
+extendedKeyUsage       = serverAuth, clientAuth, OCSPSigning
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid:always
+authorityInfoAccess    = caIssuers;URI:http://pki.ext.test/pub-root.crt
+crlDistributionPoints  = URI:http://pki.ext.test/pub-root.crl
+
+[ ext_corp_issuing ]
+basicConstraints       = critical, CA:true, pathlen:0
+keyUsage               = critical, keyCertSign, cRLSign, digitalSignature
+nameConstraints        = critical, permitted;DNS:corp.test
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid:always
+
+[ ext_corp_inspect ]
+basicConstraints       = critical, CA:true, pathlen:0
+keyUsage               = critical, keyCertSign, cRLSign, digitalSignature
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid:always
+
+[ ext_server ]
+basicConstraints       = critical, CA:false
+keyUsage               = critical, digitalSignature
+extendedKeyUsage       = serverAuth
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid:always
+subjectAltName         = $ENV::SAN
+authorityInfoAccess    = OCSP;URI:http://ocsp.ext.test, caIssuers;URI:http://pki.ext.test/pub-issuing.crt
+crlDistributionPoints  = URI:http://pki.ext.test/pub-issuing.crl
+
+[ ext_client ]
+basicConstraints       = critical, CA:false
+keyUsage               = critical, digitalSignature
+extendedKeyUsage       = clientAuth
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid:always
+
+[ ext_ocsp ]
+basicConstraints       = critical, CA:false
+keyUsage               = critical, digitalSignature
+extendedKeyUsage       = critical, OCSPSigning
+noCheck                = ignored
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid:always
+
+[ req ]
+distinguished_name = req_dn
+prompt             = no
+
+[ req_dn ]
+CN = placeholder
