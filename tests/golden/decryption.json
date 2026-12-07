@@ -1,0 +1,103 @@
+{
+  "generated_at": "2026-12-07T12:00:00Z",
+  "source": "reports/access.log",
+  "since": null,
+  "lines": {
+    "parsed": 8,
+    "skipped": 0
+  },
+  "sessions": 7,
+  "decisions": {
+    "bump": 5,
+    "splice": 1,
+    "terminate": 1,
+    "other": 0
+  },
+  "outcomes": {
+    "decrypted": 2,
+    "not_decrypted": 1,
+    "terminated": 1,
+    "blocked_by_profile": 3,
+    "forward_untrust": 1,
+    "other": 0
+  },
+  "by_sni": [
+    {
+      "sni": "blocked.ext.test",
+      "sessions": 1,
+      "decrypted": 0,
+      "not_decrypted": 0,
+      "terminated": 1,
+      "blocked_by_profile": 0,
+      "forward_untrust": 0,
+      "other": 0
+    },
+    {
+      "sni": "good.ext.test",
+      "sessions": 2,
+      "decrypted": 1,
+      "not_decrypted": 0,
+      "terminated": 0,
+      "blocked_by_profile": 1,
+      "forward_untrust": 0,
+      "other": 0
+    },
+    {
+      "sni": "mtls.ext.test",
+      "sessions": 1,
+      "decrypted": 0,
+      "not_decrypted": 1,
+      "terminated": 0,
+      "blocked_by_profile": 0,
+      "forward_untrust": 0,
+      "other": 0
+    },
+    {
+      "sni": "revoked.ext.test",
+      "sessions": 2,
+      "decrypted": 1,
+      "not_decrypted": 0,
+      "terminated": 0,
+      "blocked_by_profile": 1,
+      "forward_untrust": 1,
+      "other": 0
+    },
+    {
+      "sni": "selfsigned.ext.test",
+      "sessions": 1,
+      "decrypted": 0,
+      "not_decrypted": 0,
+      "terminated": 0,
+      "blocked_by_profile": 1,
+      "forward_untrust": 0,
+      "other": 0
+    }
+  ],
+  "cert_errors": [
+    {
+      "error": "X509_V_ERR_CERT_REVOKED",
+      "sessions": 2
+    },
+    {
+      "error": "X509_V_ERR_CRL_HAS_EXPIRED",
+      "sessions": 1
+    },
+    {
+      "error": "X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT",
+      "sessions": 1
+    },
+    {
+      "error": "X509_V_ERR_UNABLE_TO_GET_CRL",
+      "sessions": 1
+    }
+  ],
+  "decrypted_requests": {
+    "count": 4,
+    "distinct_urls": [
+      "https://good.ext.test/",
+      "https://revoked.ext.test/",
+      "https://selfsigned.ext.test/"
+    ]
+  },
+  "plain_http_requests": 0
+}

@@ -132,7 +132,7 @@ report:
 	docker exec clab-tlslab-fw cat /var/log/squid/access.log > reports/access.log
 	$(TLSLAB) report squid-log reports/access.log --out-dir reports
 
-all: pki images policy deploy wait check-net check-web
+all: venv pki images policy deploy wait check-net check-web
 	$(MAKE) scenarios GROUP=core MODE=both
 	$(MAKE) scenarios GROUP=routing MODE=explicit
 	$(MAKE) break

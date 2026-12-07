@@ -1,0 +1,124 @@
+name: lab-ci
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  schedule:
+    # Nightly: the slow renewal and CA outage scenarios, and upstream image drift.
+    - cron: "17 8 * * *"
+  workflow_dispatch:
+    inputs:
+      slow:
+        description: Run the slow scenarios (about 12 extra minutes)
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The real thing: build the PKI and images, stand the lab up, prove every
+  # scenario in both proxy modes, scan, report, tear it down.
+  lab:
+    name: lab (build, deploy, prove, scan, destroy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install tlslab
+        run: pip install -e .
+
+      - name: Kernel modules the lab needs
+        run: sudo modprobe -a 8021q bridge nft_ct nft_redir nft_reject_inet
+
+      - name: Install containerlab
+        run: bash -c "$(curl -sL https://get.containerlab.dev)"
+
+      - name: Versions
+        run: |
+          containerlab version
+          docker --version
+          openssl version
+
+      - name: Build and check the PKI
+        run: make pki pki-check
+
+      - name: Build images
+        run: make images
+
+      - name: Render the decryption policy
+        run: make policy TLSLAB=tlslab
+
+      - name: Deploy
+        run: sudo containerlab deploy -t tlslab.clab.yml
+
+      - name: Wait for every node
+        run: tlslab lab wait --timeout 300
+
+      - name: Network and web checks
+        run: |
+          tlslab lab check net
+          tlslab lab check web
+
+      - name: Core scenarios, explicit proxy and transparent interception
+        run: make scenarios GROUP=core MODE=both TLSLAB=tlslab
+
+      - name: Routing scenarios
+        run: make scenarios GROUP=routing MODE=explicit TLSLAB=tlslab
+
+      - name: Break scenarios
+        run: make scenarios GROUP=break MODE=explicit TLSLAB=tlslab
+
+      - name: Certificate scan
+        run: make scan TLSLAB=tlslab
+
+      - name: Slow scenarios (nightly or on request)
+        if: github.event_name == 'schedule' || inputs.slow
+        run: make scenarios GROUP=slow MODE=explicit TLSLAB=tlslab
+
+      # Runs even when something above failed, so a red build still explains itself.
+      - name: Decryption report
+        if: always()
+        run: make report TLSLAB=tlslab || true
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "## TLS inspection lab"
+            for f in reports/scenarios-*.md reports/scan.md reports/decryption.md; do
+              if [ -f "$f" ]; then cat "$f"; echo; fi
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          sudo containerlab inspect -t tlslab.clab.yml || true
+          for n in sw1 fw web-ext ca intranet client1 guest1 noc; do
+            echo "### $n"; docker logs --tail 60 "clab-tlslab-$n" 2>&1 || true
+          done
+          docker exec clab-tlslab-fw nft list ruleset || true
+          docker exec clab-tlslab-fw tail -n 80 /var/log/squid/cache.log || true
+          docker exec clab-tlslab-fw tail -n 80 /var/log/squid/access.log || true
+          docker exec clab-tlslab-fw cat /var/log/squid/crl-sync.log || true
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lab-reports
+          path: reports/
+          if-no-files-found: ignore
+
+      - name: Destroy
+        if: always()
+        run: sudo containerlab destroy -t tlslab.clab.yml --cleanup

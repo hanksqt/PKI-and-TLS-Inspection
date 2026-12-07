@@ -25,7 +25,6 @@ SUBCOMMANDS = [
 
 # One valid invocation per leaf command; each must parse and report "not implemented".
 INVOCATIONS = [
-    ["report", "squid-log", "access.log", "--since", "1700000000"],
     ["lab", "check", "pki"],
 ]
 

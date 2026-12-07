@@ -708,7 +708,7 @@ report:
 	docker exec clab-tlslab-fw cat /var/log/squid/access.log > reports/access.log
 	$(TLSLAB) report squid-log reports/access.log --out-dir reports
 
-all: pki images policy deploy wait check-net check-web
+all: venv pki images policy deploy wait check-net check-web
 	$(MAKE) scenarios GROUP=core MODE=both
 	$(MAKE) scenarios GROUP=routing MODE=explicit
 	$(MAKE) break
@@ -2643,6 +2643,7 @@ Decryption report (`tlslab report squid-log`), from the `tlsinspect` access log:
 
 1. Parse every line (quoted values, `-` as empty, `:`-separated `cert_errors` with optional `@depth=N`).
 2. A session is the CONNECT line (explicit) or the intercepted CONNECT line (transparent) for one SNI and start time. Its decision is `bump`, `splice` or `terminate`. A decrypted session that ends in a 503 with `cert_errors` is "blocked by profile". A `bump` session with allowed errors is "forward untrust".
+   Measured in phase 13 against a real core run: a spliced session logs a second CONNECT (`TCP_TUNNEL/200`) when the tunnel closes, so that line joins the open session for the same client and SNI. A session the profile blocks logs `bump=stare` on its CONNECT (the step 3 bump never completes) and `bump=-` on the 503, so `stare` counts as `bump`. Squid checks the cert once per connection and serves its error page first, so a 503 with `cert_errors` after a served request starts a new session. A hostname mismatch never shows in `cert_errors` here (wronghost logs `cert_errors=-`), so wronghost counts as decrypted, not forward untrust.
 3. Output `decryption.md` and `decryption.json`: totals per decision, a table per SNI (decrypted, not decrypted, terminated, blocked by profile, forward untrust), a histogram of certificate errors, and the count of decrypted HTTP requests with full URLs (the "what decryption buys you" number).
 4. Tests against `tests/fixtures/access.sample.log` and a synthetic log, at least 20.
 

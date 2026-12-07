@@ -2,8 +2,10 @@
 
 import argparse
 import json
+import math
 import sys
 from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
 
 from tlslab.errors import (
@@ -21,6 +23,8 @@ from tlslab.scan import fetch as scan_fetch
 from tlslab.scan import inventory as scan_inventory
 from tlslab.scan import report as scan_report
 from tlslab.scan import runner as scan_runner
+from tlslab.squidlog import parse as squid_parse
+from tlslab.squidlog import report as squid_report
 from tlslab.validator import ocsp
 
 SEVERITIES = ["low", "medium", "high", "critical"]
@@ -181,11 +185,7 @@ def _scan(args: argparse.Namespace) -> int:
     if not args.out_dir:
         sys.stdout.write(scan_report.RENDER[formats[0]](doc))
         return doc["summary"]["exit_code"]
-    out = Path(args.out_dir)
-    try:
-        out.mkdir(parents=True, exist_ok=True)
-    except OSError as exc:
-        raise TlslabError(f"cannot create {out}: {exc.strerror or exc}") from exc
+    out = _out_dir(args.out_dir)
     for fmt in formats:
         render.write_atomic(str(out / f"scan.{fmt}"), scan_report.RENDER[fmt](doc))
     counts = ", ".join(f"{n} {sev}" for sev, n in doc["summary"]["findings"].items())
@@ -193,6 +193,40 @@ def _scan(args: argparse.Namespace) -> int:
         f"scan: {len(doc['targets'])} targets, {len(doc['crls'])} CRLs, {counts}; wrote {', '.join(f'scan.{f}' for f in formats)} to {out}"
     )
     return doc["summary"]["exit_code"]
+
+
+def _out_dir(path: str) -> Path:
+    out = Path(path)
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise TlslabError(f"cannot create {out}: {exc.strerror or exc}") from exc
+    return out
+
+
+def _squid_log(args: argparse.Namespace) -> int:
+    if args.since is not None and not math.isfinite(args.since):
+        raise BadInputError("--since wants an epoch time in seconds")
+    try:
+        with open(args.file, encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError as exc:
+        raise BadInputError(f"cannot read {args.file}: {exc.strerror or exc}") from exc
+    entries, skipped = squid_parse.parse_lines(text)
+    if skipped and not entries:
+        raise BadInputError(f"{args.file}: no line is in the tlsinspect format ({skipped} lines)")
+    doc = squid_report.document(entries, skipped, args.file, datetime.now(UTC), args.since)
+    if not args.out_dir:
+        sys.stdout.write(squid_report.to_markdown(doc))
+        return EXIT_OK
+    out = _out_dir(args.out_dir)
+    for fmt, render_doc in squid_report.RENDER.items():
+        render.write_atomic(str(out / f"decryption.{fmt}"), render_doc(doc))
+    counts = ", ".join(f"{n} {k.replace('_', ' ')}" for k, n in doc["outcomes"].items())
+    print(
+        f"report: {doc['sessions']} TLS sessions ({counts}); wrote decryption.json, decryption.md to {out}"
+    )
+    return EXIT_OK
 
 
 def _load_pins(path: str) -> dict[str, str]:
@@ -255,7 +289,7 @@ def _policy(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-HANDLERS = {"lab": _lab, "policy": _policy, "probe": _probe, "scan": _scan}
+HANDLERS = {"lab": _lab, "policy": _policy, "probe": _probe, "report": _squid_log, "scan": _scan}
 
 
 def main(argv: list[str] | None = None) -> int:
