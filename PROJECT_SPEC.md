@@ -2237,7 +2237,7 @@ How the helper protocol works (from Squid's bundled reference helper `/usr/lib/s
 
 Helper behaviour:
 
-1. For each request: parse, echo Squid's errors, then if `cert_0` and `cert_1` exist, OCSP-check `cert_0` against issuer `cert_1` at the leaf's AIA OCSP URL.
+1. For each request: parse, echo Squid's errors, then if `cert_0` and `cert_1` exist, OCSP-check `cert_0` at the leaf's AIA OCSP URL (plain `http://` only, no redirects, responses capped at 64 KiB) against the chain cert whose key actually signed the leaf (normally `cert_1`). A name match isn't enough: the chain comes from the server, and a look-alike issuer's key could also sign a forged OCSP answer. No issuer that verifies means status unknown.
 2. `REVOKED` adds `error_name=X509_V_ERR_CERT_REVOKED`, reason `OCSP: revoked (<reason>)`.
 3. `UNKNOWN`, responder unreachable, bad signature or timeout adds `X509_V_ERR_UNABLE_TO_GET_CRL` with reason `OCSP status unknown: <detail>`, so the profile's `revocation_unknown` decides. Squid only acts on error names it knows. Not sure whether Squid 6 recognises OpenSSL's OCSP-specific names (`X509_V_ERR_OCSP_CERT_UNKNOWN` and friends), so the lab reuses the CRL-unavailable name. Write that down in the README as a deliberate choice. With `--unknown ignore` nothing is added.
 4. Verify the OCSP response: the responder cert must be the issuer itself or be issued directly by it with the OCSPSigning EKU, and the signature must verify. `this_update` must not be in the future and `next_update` must not be in the past (allow 5 minutes of skew).

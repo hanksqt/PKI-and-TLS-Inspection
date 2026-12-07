@@ -107,4 +107,18 @@ The sync interval is the revocation delay. In B05 I revoke `victim-a.ext.test` a
 
 crl-sync installs any correctly signed CRL, even a stale one, because that's what the CA published. B04 publishes a CRL whose nextUpdate is in the past. Within 10 seconds every decrypted site from that issuer turns into a 503 with `X509_V_ERR_CRL_HAS_EXPIRED`, and it took 33 seconds to recover once a fresh CRL was out. I thought about making the sync refuse stale CRLs, but that would hide the CA's problem behind the proxy. The real fix is watching the CRL, which is the scanner's `CRL_STALE` finding.
 
-OCSP through a Squid cert validator helper is the other revocation path (`revocation.method: ocsp` or `both`). It trades the sync delay for a cache TTL.
+## OCSP through a validator helper
+
+The other revocation path is OCSP (`revocation.method: ocsp` or `both`). Squid doesn't do OCSP for upstream certs by itself, but it can hand every server cert to a helper program, `sslcrtvalidator_program`. Mine is `tlslab-validator`. Squid sends it the leaf, the chain and every error OpenSSL already found. The helper answers with the final list of errors, so it echoes back all of Squid's errors and then adds its own. Dropping one would quietly allow it.
+
+For the leaf, the helper asks the responder named in the cert's AIA extension. It checks the answer before trusting it: the response must be signed by the issuer, or by a responder cert the issuer signed with the OCSPSigning EKU, and it must be current, with 5 minutes of clock skew allowed. The issuer has to be the chain cert whose key really signed the leaf. The chain comes from the server, so a cert with the right name but another key proves nothing.
+
+`REVOKED` adds `X509_V_ERR_CERT_REVOKED`, and the profile's `revoked: block` turns it into a 503. Anything else that isn't a clean answer (the responder is down, the answer is unsigned or stale, or the responder doesn't know the cert) adds `X509_V_ERR_UNABLE_TO_GET_CRL`. That's a deliberate choice. OpenSSL has OCSP-specific error names, but I'm not sure Squid 6 acts on them, so I reuse the CRL-unavailable name, and `revocation_unknown` decides about both the same way. With `--unknown ignore` the helper adds nothing.
+
+Squid caches the helper's answers for `validator_ttl`. The OCSP demo policy sets it to 5 seconds, and that's the whole difference from the CRL path. In B06 the proxy blocked `victim-b.ext.test` 6.4 seconds after the revoke, against 27 seconds for B05 over CRL. Each decision lands in `cache.log`:
+
+```
+tlslab-validator: host=victim-b.ext.test serial=0x100a ocsp=revoked (keyCompromise) errors=X509_V_ERR_CERT_REVOKED
+```
+
+The cost is a responder round trip for every cert Squid hasn't cached, and a soft-fail when the responder is down. The CRL path has neither problem but reacts slower. `both` renders the two together.

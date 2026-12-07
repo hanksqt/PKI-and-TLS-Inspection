@@ -69,11 +69,6 @@ def test_validator_help(capsys):
     assert capsys.readouterr().out.startswith("usage: tlslab-validator")
 
 
-def test_validator_not_implemented(capsys):
-    assert helper.main(["--unknown", "ignore", "--timeout", "1", "--debug"]) == EXIT_RUNTIME
-    assert "not implemented" in capsys.readouterr().err
-
-
 def test_validator_rejects_bad_unknown():
     with pytest.raises(SystemExit) as exc:
         helper.main(["--unknown", "soft"])

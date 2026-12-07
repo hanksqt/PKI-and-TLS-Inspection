@@ -21,9 +21,11 @@ class CertFactory:
         not_before: datetime | None = None,
         not_after: datetime | None = None,
         ca: bool = False,
+        extensions: tuple[x509.ExtensionType, ...] = (),
+        key: ec.EllipticCurvePrivateKey | None = None,
     ) -> tuple[x509.Certificate, ec.EllipticCurvePrivateKey]:
         """A cert for `cn`, self-signed unless `issuer` (cert, key) is given."""
-        key = ec.generate_private_key(ec.SECP256R1())
+        key = key or ec.generate_private_key(ec.SECP256R1())
         now = datetime.now(UTC)
         subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)])
         issuer_name, signing_key = (issuer[0].subject, issuer[1]) if issuer else (subject, key)
@@ -42,6 +44,8 @@ class CertFactory:
             builder = builder.add_extension(
                 x509.SubjectAlternativeName([x509.DNSName(s) for s in sans]), critical=False
             )
+        for ext in extensions:
+            builder = builder.add_extension(ext, critical=False)
         return builder.sign(signing_key, hashes.SHA256()), key
 
 
