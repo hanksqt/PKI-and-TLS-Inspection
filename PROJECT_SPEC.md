@@ -503,7 +503,7 @@ tlslab lab scenarios [--group core|routing|break|slow|all] [--mode explicit|inte
                      [--only S01,S02] [--report reports/scenarios.md]
 tlslab lab policy-apply FILE
 tlslab lab check-scan REPORT_JSON EXPECTED_YAML
-tlslab-validator     [--unknown soft|hard] [--timeout 3] [--debug]
+tlslab-validator     [--unknown report|ignore] [--timeout 3] [--debug]
 ```
 
 Exit codes everywhere: 0 success or no findings at or above the threshold, 1 checks failed or findings found, 2 runtime error (unreachable, docker missing), 3 bad input file.
@@ -591,6 +591,7 @@ markers = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+extend-exclude = ["*.md"]  # ruff 0.17 also formats code blocks in markdown
 ```
 
 3. `tlslab/cli.py` with argparse subcommands from 3.3 that print "not implemented" and exit 2 for now. `tlslab/durations.py` parses `30s`, `5m`, `12h`, `7d` into `timedelta` (used by the scanner and inventory), with tests.
@@ -631,13 +632,13 @@ preflight:
 	bash scripts/preflight.sh
 
 venv:
-	uv venv --python 3.13 $(VENV)
+	uv venv --allow-existing --python 3.13 $(VENV)
 	uv pip install --python $(PY) -e ".[dev]"
 
 lint:
 	$(VENV)/bin/ruff check .
 	$(VENV)/bin/ruff format --check .
-	shellcheck -e SC1091 scripts/*.sh lab/common.sh lab/nodes/*/*.sh
+	shellcheck -e SC1091 $(wildcard scripts/*.sh lab/common.sh lab/nodes/*/*.sh)
 
 test:
 	$(PY) -m pytest
@@ -738,7 +739,7 @@ clean: destroy
 	rm -rf pki/out build reports/*.md reports/*.json reports/*.html reports/*.log
 ```
 
-5. `.github/workflows/ci.yml` (section 5.3).
+5. `.github/workflows/ci.yml` (section 5.3), with only the steps whose files exist so far. Each later phase adds its own steps (phase 2 the PKI build, phase 4 the `lab/` shellcheck paths, phase 6 the golden and demo policy checks), so CI stays green without skipping anything silently.
 
 Files: `pyproject.toml`, `Makefile`, `.gitignore`, `tlslab/**/__init__.py`, `tlslab/cli.py`, `tlslab/durations.py`, `tests/test_durations.py`, `tests/test_cli.py`, `.github/workflows/ci.yml`, `README.md` stub, `CLAUDE.md` (section 7), `LICENSE`.
 

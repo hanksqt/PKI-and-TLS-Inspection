@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tlslab"
+version = "0.1.0"
+description = "TLS inspection and PKI lab: decryption policy as code, revocation checking, certificate inventory scanning."
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [{ name = "Hank Shih" }]
+license = { text = "MIT" }
+dependencies = ["cryptography>=51,<52", "PyYAML>=6.0", "Jinja2>=3.1"]
+
+[project.optional-dependencies]
+dev = ["pytest>=9.0", "pytest-cov>=6", "ruff>=0.17"]
+
+[project.scripts]
+tlslab = "tlslab.cli:main"
+tlslab-validator = "tlslab.validator.helper:main"
+
+[tool.setuptools.packages.find]
+include = ["tlslab*"]
+
+[tool.setuptools.package-data]
+tlslab = ["**/templates/*.j2"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q -m 'not live and not slow'"
+markers = [
+  "live: needs the running lab",
+  "slow: takes minutes",
+  "openssl: shells out to the openssl binary",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["*.md"]  # ruff 0.17 also formats code blocks in markdown

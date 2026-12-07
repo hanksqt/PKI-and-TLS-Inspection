@@ -1,0 +1,1 @@
+"""Scanner data models."""

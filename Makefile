@@ -1,7 +1,139 @@
 # PKI and TLS Inspection Lab
-# Phase 0 stub: only preflight. Phase 1 replaces this with the full target list.
+# `make all` is the whole story: build PKI, build images, deploy, prove every
+# scenario, scan, report, destroy. Every target is safe to run on its own.
 
-.PHONY: preflight
+TOPO    ?= tlslab.clab.yml
+VENV    ?= .venv
+TLSLAB  ?= $(VENV)/bin/tlslab
+PY      ?= $(VENV)/bin/python
+MODE    ?= both
+GROUP   ?= core
+ONLY    ?=
+
+.PHONY: help preflight venv lint test pki pki-check stage policy images deploy redeploy wait \
+        check-net check-web scenarios break slow scan report all destroy status clean \
+        revoke crl-stale crl-fresh shell logs golden
+
+help:
+	@echo "make preflight   check WSL2, Docker, Containerlab, kernel modules, clock"
+	@echo "make venv        create .venv with Python 3.13 and install tlslab[dev]"
+	@echo "make test        unit tests only (no lab, no Docker)"
+	@echo "make pki         build both PKIs into pki/out, then stage per node"
+	@echo "make images      build the six lab images"
+	@echo "make policy      lint and render policy/decryption.yaml into build/squid/"
+	@echo "make deploy      stand up the lab"
+	@echo "make scenarios   run scenarios (GROUP=core|routing|break|slow|all MODE=explicit|intercept|both)"
+	@echo "make scan        run the certificate scanner on noc"
+	@echo "make report      decryption log report from fw's access.log"
+	@echo "make all         pki, images, policy, deploy, every scenario, scan, report, destroy"
+	@echo "make destroy     tear the lab down"
 
 preflight:
 	bash scripts/preflight.sh
+
+venv:
+	uv venv --allow-existing --python 3.13 $(VENV)
+	uv pip install --python $(PY) -e ".[dev]"
+
+lint:
+	$(VENV)/bin/ruff check .
+	$(VENV)/bin/ruff format --check .
+	shellcheck -e SC1091 $(wildcard scripts/*.sh lab/common.sh lab/nodes/*/*.sh)
+
+test:
+	$(PY) -m pytest
+
+golden:
+	$(TLSLAB) policy render policy/decryption.yaml -o tests/golden/policy.conf
+
+pki:
+	bash scripts/build_pki.sh
+	bash scripts/stage_pki.sh
+
+pki-check:
+	bash scripts/check_pki.sh
+
+stage:
+	bash scripts/stage_pki.sh
+
+policy:
+	$(TLSLAB) policy lint policy/decryption.yaml
+	@mkdir -p build/squid
+	$(TLSLAB) policy render policy/decryption.yaml -o build/squid/policy.conf
+
+images:
+	docker build -t tlslab/base:latest     -f images/base/Dockerfile     images/base
+	docker build -t tlslab/fw:latest       -f images/fw/Dockerfile       .
+	docker build -t tlslab/web:latest      -f images/web/Dockerfile      images/web
+	docker build -t tlslab/ca:latest       -f images/ca/Dockerfile       images/ca
+	docker build -t tlslab/intranet:latest -f images/intranet/Dockerfile images/intranet
+	docker build -t tlslab/client:latest   -f images/client/Dockerfile   .
+
+deploy:
+	sudo containerlab deploy -t $(TOPO)
+
+redeploy:
+	sudo containerlab deploy -t $(TOPO) --reconfigure
+
+wait:
+	$(TLSLAB) lab wait --timeout 240
+
+check-net:
+	$(TLSLAB) lab check net
+
+check-web:
+	$(TLSLAB) lab check web
+
+scenarios:
+	@mkdir -p reports
+	$(TLSLAB) lab scenarios --group $(GROUP) --mode $(MODE) $(if $(ONLY),--only $(ONLY)) \
+	  --report reports/scenarios-$(GROUP).md
+
+break:
+	$(MAKE) scenarios GROUP=break MODE=explicit
+
+slow:
+	$(MAKE) scenarios GROUP=slow MODE=explicit
+
+scan:
+	@mkdir -p reports
+	docker exec clab-tlslab-noc tlslab scan --inventory /lab/noc/inventory.yaml \
+	  --out-dir /lab/reports --format json,md,html || true
+	$(TLSLAB) lab check-scan reports/scan.json verify/expected_scan.yaml
+
+report:
+	@mkdir -p reports
+	docker exec clab-tlslab-fw cat /var/log/squid/access.log > reports/access.log
+	$(TLSLAB) report squid-log reports/access.log --out-dir reports
+
+all: pki images policy deploy wait check-net check-web
+	$(MAKE) scenarios GROUP=core MODE=both
+	$(MAKE) scenarios GROUP=routing MODE=explicit
+	$(MAKE) break
+	$(MAKE) scan
+	$(MAKE) report
+	$(MAKE) destroy
+
+revoke:
+	bash scripts/revoke.sh $(NAME)
+
+crl-stale:
+	bash scripts/publish_crl.sh --stale
+
+crl-fresh:
+	bash scripts/publish_crl.sh
+
+shell:
+	docker exec -it clab-tlslab-$(NODE) bash
+
+logs:
+	docker logs --tail 100 clab-tlslab-$(NODE)
+
+status:
+	sudo containerlab inspect -t $(TOPO)
+
+destroy:
+	sudo containerlab destroy -t $(TOPO) --cleanup
+
+clean: destroy
+	rm -rf pki/out build reports/*.md reports/*.json reports/*.html reports/*.log

@@ -1,0 +1,1 @@
+"""Decryption policy data model."""
