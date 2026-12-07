@@ -4,7 +4,7 @@ from tlslab import cli
 from tlslab.errors import EXIT_RUNTIME
 from tlslab.validator import helper
 
-# Every subcommand path from PROJECT_SPEC 3.3.
+# Every subcommand path.
 SUBCOMMANDS = [
     [],
     ["policy"],

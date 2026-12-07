@@ -11,7 +11,7 @@ Executor = Callable[[str, list[str]], ExecResult]
 
 NODES = ("sw1", "fw", "web-ext", "ca", "intranet", "client1", "guest1", "noc")
 
-# PROJECT_SPEC 2.3. VLAN entries are (vid, pvid, egress untagged).
+# VLAN entries are (vid, pvid, egress untagged).
 SW1_VLANS = {
     "eth1": {(10, False, False), (20, False, False), (30, False, False)},
     "eth2": {(10, True, True)},
@@ -207,7 +207,7 @@ def wait_ready(
         sleep(interval)
 
 
-# PROJECT_SPEC phase 5: probe every persona from noc (services zone: routed, never
+# Probe every persona from noc (services zone: routed, never
 # intercepted). (verified, verify_code, http_status); None status means don't care.
 PUB_ROOT = "/lab/pki/pub-root.crt"
 PUB_ISSUING = "/lab/pki/pub-issuing.crt"

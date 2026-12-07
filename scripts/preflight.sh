@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Phase 0 preflight: is this machine ready to run the lab?
+# Preflight: is this machine ready to run the lab?
 # One PASS/FAIL line per check, every check runs, exits 1 if any check failed.
 set -uo pipefail
 

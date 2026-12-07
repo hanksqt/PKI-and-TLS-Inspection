@@ -1,6 +1,6 @@
 """Turn decryption policy YAML into the model, collecting every problem with its path.
 
-Structural problems get their own lint codes where the spec defines one; anything
+Structural problems get their own lint codes; anything
 else malformed (wrong type, missing or unknown key, unsafe text) is E000.
 Everything that ends up in Squid config is validated here, so a policy can never
 inject extra Squid directives.

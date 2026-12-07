@@ -1,4 +1,4 @@
-"""Load and validate verify/scenarios.yaml (PROJECT_SPEC 2.8 as data)."""
+"""Load and validate verify/scenarios.yaml."""
 
 import re
 from dataclasses import dataclass, field, fields

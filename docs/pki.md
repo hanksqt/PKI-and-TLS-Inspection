@@ -54,7 +54,7 @@ So step-ca checks its issuing CA's name constraints when it signs. Even if it di
 
 ## Five minute certs over ACME
 
-The corp side has no CRL and no OCSP. Certs from step-ca last 5 minutes instead, so a cert that should die simply stops being renewed. Short lifetimes replace revocation.
+The corp side has no CRL and no OCSP. Certs from step-ca last 5 minutes instead, so a cert that should die just stops being renewed. Short lifetimes replace revocation.
 
 intranet gets its cert over ACME http-01. nginx serves the challenge from `/var/www/acme` on port 80, and `step ca certificate` places the order. The cert step-ca hands out says valid for six minutes, because step-ca backdates notBefore by one minute to allow for clock skew. It has serverAuth and clientAuth, which matters for the next part.
 

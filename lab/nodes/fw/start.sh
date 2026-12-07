@@ -1,5 +1,5 @@
 #!/bin/sh
-# fw: VLAN gateway, zone firewall, and (from phase 7) the TLS inspecting proxy.
+# fw: VLAN gateway, zone firewall, and the TLS inspecting proxy.
 set -eu
 . /lab/common.sh
 wait_ifaces eth1 eth2

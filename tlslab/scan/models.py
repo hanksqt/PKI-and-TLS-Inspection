@@ -6,7 +6,7 @@ from datetime import timedelta
 SEVERITIES = ("low", "medium", "high", "critical")
 RANK = {s: i for i, s in enumerate(SEVERITIES)}
 
-# Finding codes and their default severity (PROJECT_SPEC phase 12).
+# Finding codes and their default severity.
 CODES = {
     "UNREACHABLE": "high",
     "CERT_EXPIRED": "critical",

@@ -110,7 +110,7 @@ Core scenarios run twice, once through the explicit proxy and once with transpar
 | L01 | Wait | The renew daemon replaces the 5 minute cert by itself |
 | L02 | Cut the CA off the network | intranet's cert expires, then recovers when the CA is back |
 
-Last `lab-ci` run on 7 December 2026: core 22/22 (11 scenarios, both modes), routing 3/3, break 7/7. L01 and L02 take about 12 minutes, so they only run nightly or on request. Both passed on my laptop.
+Every push runs core (11 scenarios in both modes, 22 checks), routing (3) and break (7) in `lab-ci`, and all of them pass. L01 and L02 take about 12 minutes, so they run nightly or on request. Both pass on my laptop.
 
 ![Scenario report for the core group: 22 passed](docs/img/scenarios.png)
 
@@ -173,10 +173,4 @@ tests/                   about 600 unit tests, no lab needed
 docs/                    decryption policy, PKI, Palo Alto mapping, demo
 ```
 
-The spec I built this from, phase by phase, is [PROJECT_SPEC.md](PROJECT_SPEC.md). There's a five minute walkthrough in [docs/demo.md](docs/demo.md).
-
-## Related projects
-
-- [Routing-Lab-as-Code](https://github.com/hanksqt/Routing-Lab-as-Code): OSPF and BGP in containerlab with failover tests. Same idea of a lab that proves itself in CI, applied to routing.
-- [Network-Config-Compliance-Auditor](https://github.com/hanksqt/Network-Config-Compliance-Auditor): audits device configs against golden baselines. This repo's policy renderer gets the same golden file treatment.
-- [Packet_Analyzer](https://github.com/hanksqt/Packet_Analyzer): decodes Ethernet through TCP and UDP by hand. This lab works one layer up, on the TLS handshake riding in those TCP segments.
+There's a five minute walkthrough in [docs/demo.md](docs/demo.md).

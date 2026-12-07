@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The 13 openssl assertions on the built and staged PKI (PROJECT_SPEC phase 2).
+# The 13 openssl assertions on the built and staged PKI.
 # One PASS/FAIL line each, every check runs, exits 1 if any failed.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
