@@ -3,7 +3,8 @@
 import argparse
 import sys
 
-from tlslab.errors import EXIT_RUNTIME
+from tlslab.errors import EXIT_FAILED, EXIT_OK, EXIT_RUNTIME, TlslabError
+from tlslab.labctl import checks, docker
 
 SEVERITIES = ["low", "medium", "high", "critical"]
 
@@ -68,8 +69,38 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+def _not_implemented(args: argparse.Namespace) -> int:
     name = " ".join(getattr(args, k) for k in ("command", "action", "kind") if hasattr(args, k))
     print(f"tlslab: {name}: not implemented", file=sys.stderr)
     return EXIT_RUNTIME
+
+
+def _report(results: list[checks.Check]) -> int:
+    for r in results:
+        print(r.line())
+    return EXIT_OK if all(r.ok for r in results) else EXIT_FAILED
+
+
+def _lab(args: argparse.Namespace) -> int:
+    if args.action == "wait":
+        pending = checks.wait_ready(docker.exec_in, args.timeout)
+        if pending:
+            print(f"FAIL  lab wait: not ready after {args.timeout:g}s: {', '.join(pending)}")
+            return EXIT_FAILED
+        print(f"PASS  lab wait: all {len(checks.NODES)} nodes ready")
+        return EXIT_OK
+    if args.action == "check" and args.what == "net":
+        return _report(checks.run_checks(docker.exec_in, checks.NET_CHECKS))
+    return _not_implemented(args)
+
+
+HANDLERS = {"lab": _lab}
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        return HANDLERS.get(args.command, _not_implemented)(args)
+    except TlslabError as exc:
+        print(f"tlslab: {exc}", file=sys.stderr)
+        return exc.exit_code

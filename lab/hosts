@@ -1,0 +1,9 @@
+# lab/hosts: the only name resolution in the lab
+203.0.113.10  good.ext.test bank.ext.test pinned.ext.test mtls.ext.test blocked.ext.test
+203.0.113.10  revoked.ext.test expired.ext.test wronghost.ext.test selfsigned.ext.test
+203.0.113.10  incomplete.ext.test victim-a.ext.test victim-b.ext.test
+203.0.113.10  pki.ext.test ocsp.ext.test
+10.10.10.1    fw.corp.test proxy.corp.test
+10.30.30.10   ca.corp.test
+10.30.30.20   intranet.corp.test
+10.30.30.40   noc.corp.test

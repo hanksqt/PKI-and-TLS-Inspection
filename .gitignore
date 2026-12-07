@@ -1,6 +1,8 @@
 # Generated: never commit keys or build output.
 pki/out/
 build/
+clab-tlslab/
+.tlslab.clab.yml.bak
 reports/*
 !reports/.gitkeep
 

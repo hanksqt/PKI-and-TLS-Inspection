@@ -1,0 +1,118 @@
+name: tlslab
+
+# Own management range and bridge, so this lab can run next to Routing-Lab-as-Code
+# (172.20.21.0/24) and Containerlab's default (172.20.20.0/24).
+mgmt:
+  network: tlslab-mgmt
+  ipv4-subnet: 172.20.23.0/24
+
+topology:
+  nodes:
+    sw1:
+      kind: linux
+      image: tlslab/base:latest
+      binds:
+        - lab/hosts:/lab/hosts:ro
+        - lab/common.sh:/lab/common.sh:ro
+        - lab/nodes/sw1:/lab/node:ro
+      cmd: /lab/node/start.sh
+
+    fw:
+      kind: linux
+      image: tlslab/fw:latest
+      binds:
+        - lab/hosts:/lab/hosts:ro
+        - lab/common.sh:/lab/common.sh:ro
+        - lab/nodes/fw:/lab/node:ro
+        - build/pki/fw:/lab/pki:ro
+        - build/squid:/etc/squid/generated:ro
+      sysctls:
+        net.ipv4.ip_forward: 1
+      env:
+        CRL_URL: http://pki.ext.test/pub-issuing.crl
+        CRL_SYNC_INTERVAL: "30"
+      cmd: /lab/node/start.sh
+
+    web-ext:
+      kind: linux
+      image: tlslab/web:latest
+      binds:
+        - lab/hosts:/lab/hosts:ro
+        - lab/common.sh:/lab/common.sh:ro
+        - lab/nodes/web-ext:/lab/node:ro
+        - build/pki/web-ext:/lab/pki:ro
+        - build/publish:/var/www/pki:ro
+      cmd: /lab/node/start.sh
+
+    ca:
+      kind: linux
+      image: tlslab/ca:latest
+      binds:
+        - lab/hosts:/lab/hosts:ro
+        - lab/common.sh:/lab/common.sh:ro
+        - lab/nodes/ca:/lab/node:ro
+        - build/pki/ca:/lab/pki:ro
+      cmd: /lab/node/start.sh
+
+    intranet:
+      kind: linux
+      image: tlslab/intranet:latest
+      binds:
+        - lab/hosts:/lab/hosts:ro
+        - lab/common.sh:/lab/common.sh:ro
+        - lab/nodes/intranet:/lab/node:ro
+        - build/pki/intranet:/lab/pki:ro
+      cmd: /lab/node/start.sh
+
+    client1:
+      kind: linux
+      image: tlslab/client:latest
+      binds:
+        - lab/hosts:/lab/hosts:ro
+        - lab/common.sh:/lab/common.sh:ro
+        - lab/nodes/client:/lab/node:ro
+        - build/pki/client1:/lab/pki:ro
+      env:
+        LAB_ADDR: 10.10.10.10/24
+        LAB_GW: 10.10.10.1
+        LAB_TRUST: "corp-root.crt pub-root.crt"
+      cmd: /lab/node/start.sh
+
+    guest1:
+      kind: linux
+      image: tlslab/client:latest
+      binds:
+        - lab/hosts:/lab/hosts:ro
+        - lab/common.sh:/lab/common.sh:ro
+        - lab/nodes/client:/lab/node:ro
+        - build/pki/guest1:/lab/pki:ro
+      env:
+        LAB_ADDR: 10.20.20.10/24
+        LAB_GW: 10.20.20.1
+        LAB_TRUST: "pub-root.crt"
+      cmd: /lab/node/start.sh
+
+    noc:
+      kind: linux
+      image: tlslab/client:latest
+      binds:
+        - lab/hosts:/lab/hosts:ro
+        - lab/common.sh:/lab/common.sh:ro
+        - lab/nodes/client:/lab/node:ro
+        - lab/nodes/noc:/lab/noc:ro
+        - build/pki/noc:/lab/pki:ro
+        - reports:/lab/reports
+      env:
+        LAB_ADDR: 10.30.30.40/24
+        LAB_GW: 10.30.30.1
+        LAB_TRUST: "corp-root.crt pub-root.crt"
+      cmd: /lab/node/start.sh
+
+  links:
+    - endpoints: ["sw1:eth1", "fw:eth1"]
+    - endpoints: ["sw1:eth2", "client1:eth1"]
+    - endpoints: ["sw1:eth3", "guest1:eth1"]
+    - endpoints: ["sw1:eth4", "ca:eth1"]
+    - endpoints: ["sw1:eth5", "intranet:eth1"]
+    - endpoints: ["sw1:eth6", "noc:eth1"]
+    - endpoints: ["fw:eth2", "web-ext:eth1"]

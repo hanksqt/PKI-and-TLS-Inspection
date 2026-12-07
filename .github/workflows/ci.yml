@@ -57,7 +57,7 @@ jobs:
         run: pip install -e ".[dev]"
 
       - name: Shell scripts pass shellcheck
-        run: shellcheck -e SC1091 scripts/*.sh
+        run: shellcheck -e SC1091 scripts/*.sh lab/common.sh lab/nodes/*/*.sh
 
       - name: Build and stage the PKI
         run: |

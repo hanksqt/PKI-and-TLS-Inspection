@@ -9,6 +9,8 @@ PY      ?= $(VENV)/bin/python
 MODE    ?= both
 GROUP   ?= core
 ONLY    ?=
+# containerlab is setuid for clab_admins members; CI passes CLAB="sudo containerlab".
+CLAB    ?= containerlab
 
 .PHONY: help preflight venv lint test pki pki-check stage policy images images-check deploy redeploy wait \
         check-net check-web scenarios break slow scan report all destroy status clean \
@@ -80,10 +82,10 @@ images-check:
 	@echo "PASS  images-check: all 7 image checks"
 
 deploy:
-	sudo containerlab deploy -t $(TOPO)
+	$(CLAB) deploy -t $(TOPO)
 
 redeploy:
-	sudo containerlab deploy -t $(TOPO) --reconfigure
+	$(CLAB) deploy -t $(TOPO) --reconfigure
 
 wait:
 	$(TLSLAB) lab wait --timeout 240
@@ -140,10 +142,10 @@ logs:
 	docker logs --tail 100 clab-tlslab-$(NODE)
 
 status:
-	sudo containerlab inspect -t $(TOPO)
+	$(CLAB) inspect -t $(TOPO)
 
 destroy:
-	sudo containerlab destroy -t $(TOPO) --cleanup
+	$(CLAB) destroy -t $(TOPO) --cleanup
 
 clean: destroy
 	rm -rf pki/out build reports/*.md reports/*.json reports/*.html reports/*.log

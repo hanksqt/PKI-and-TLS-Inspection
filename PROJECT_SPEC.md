@@ -609,6 +609,8 @@ PY      ?= $(VENV)/bin/python
 MODE    ?= both
 GROUP   ?= core
 ONLY    ?=
+# containerlab is setuid for clab_admins members; CI passes CLAB="sudo containerlab".
+CLAB    ?= containerlab
 
 .PHONY: help preflight venv lint test pki pki-check stage policy images deploy redeploy wait \
         check-net check-web scenarios break slow scan report all destroy status clean \
@@ -670,10 +672,10 @@ images:
 	docker build -t tlslab/client:latest   -f images/client/Dockerfile   .
 
 deploy:
-	sudo containerlab deploy -t $(TOPO)
+	$(CLAB) deploy -t $(TOPO)
 
 redeploy:
-	sudo containerlab deploy -t $(TOPO) --reconfigure
+	$(CLAB) deploy -t $(TOPO) --reconfigure
 
 wait:
 	$(TLSLAB) lab wait --timeout 240
@@ -730,10 +732,10 @@ logs:
 	docker logs --tail 100 clab-tlslab-$(NODE)
 
 status:
-	sudo containerlab inspect -t $(TOPO)
+	$(CLAB) inspect -t $(TOPO)
 
 destroy:
-	sudo containerlab destroy -t $(TOPO) --cleanup
+	$(CLAB) destroy -t $(TOPO) --cleanup
 
 clean: destroy
 	rm -rf pki/out build reports/*.md reports/*.json reports/*.html reports/*.log
@@ -1533,7 +1535,7 @@ The other start scripts (`web-ext`, `ca`, `intranet`) are written in phases 5 an
 4. Ping succeeds: client1 to 10.10.10.1, client1 to 203.0.113.10, guest1 to 203.0.113.10, noc to 203.0.113.10, client1 to 10.30.30.20, intranet to 10.30.30.10 (same VLAN, no fw).
 5. Ping fails: guest1 to 10.30.30.20. Then `nft -j list counter inet filter guest_to_services_drop` shows packets above 0.
 6. fw `nft list ruleset` contains the `redirect to :3129` rule.
-7. client1 `getent hosts good.ext.test` returns 203.0.113.10.
+7. client1 `getent ahostsv4 good.ext.test` returns 203.0.113.10. (Not `getent hosts`: it asks for IPv6 first, misses `/etc/hosts`, and waits about 24 s on Docker's resolver, which can't reach anything once eth0 has no default route. Real clients use getaddrinfo and are answered from `/etc/hosts` at once.)
 
 Files: `tlslab.clab.yml`, `lab/hosts`, `lab/common.sh`, `lab/nodes/*/start.sh` (stubs for web-ext, ca, intranet), `lab/nodes/fw/nftables.nft`, `tlslab/labctl/docker.py`, `tlslab/labctl/checks.py`, `tests/test_labctl_checks.py` (fake docker executor).
 

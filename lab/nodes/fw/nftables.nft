@@ -1,0 +1,52 @@
+#!/usr/sbin/nft -f
+# fw zone firewall. Zones are VLAN subinterfaces.
+flush ruleset
+
+define CORP  = "eth1.10"
+define GUEST = "eth1.20"
+define SVCS  = "eth1.30"
+define INET  = "eth2"
+define INET_NET = 203.0.113.0/24
+
+table inet filter {
+  counter guest_to_services_drop { }
+  counter quic_drop { }
+  counter forward_default_drop { }
+
+  chain input {
+    type filter hook input priority filter; policy drop;
+    ct state established,related accept
+    iifname "lo" accept
+    meta l4proto icmp accept
+    iifname { $CORP, $GUEST } tcp dport { 3128, 3129, 3130 } accept    # explicit + intercepted
+  }
+
+  chain forward {
+    type filter hook forward priority filter; policy drop;
+    ct state established,related accept
+    iifname { $CORP, $GUEST } oifname $INET udp dport 443 counter name quic_drop drop
+    iifname $GUEST oifname $SVCS counter name guest_to_services_drop drop
+    iifname { $CORP, $GUEST, $SVCS } oifname $INET meta l4proto icmp accept
+    iifname $CORP oifname $SVCS tcp dport { 80, 443 } accept
+    iifname $CORP oifname $SVCS meta l4proto icmp accept
+    iifname $SVCS oifname $INET tcp dport { 80, 443 } accept
+    counter name forward_default_drop
+  }
+
+  chain output {
+    type filter hook output priority filter; policy accept;
+  }
+}
+
+table ip nat {
+  chain prerouting {
+    type nat hook prerouting priority dstnat; policy accept;
+    # Transparent interception: corp and guest web traffic to the internet goes into Squid.
+    iifname { $CORP, $GUEST } ip daddr $INET_NET tcp dport 443 redirect to :3129
+    iifname { $CORP, $GUEST } ip daddr $INET_NET tcp dport 80  redirect to :3130
+  }
+  chain postrouting {
+    type nat hook postrouting priority srcnat; policy accept;
+    oifname $INET masquerade
+  }
+}
