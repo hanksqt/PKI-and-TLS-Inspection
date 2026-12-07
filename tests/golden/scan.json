@@ -1,0 +1,183 @@
+{
+  "generated_at": "2026-12-07T12:00:00Z",
+  "inventory": "/lab/noc/inventory.yaml",
+  "summary": {
+    "targets": 4,
+    "crls": 1,
+    "findings": {
+      "critical": 2,
+      "high": 1,
+      "medium": 1,
+      "low": 0
+    },
+    "fail_on": "low",
+    "exit_code": 1
+  },
+  "targets": [
+    {
+      "host": "good.ext.test",
+      "port": 443,
+      "key": "good.ext.test",
+      "tags": [
+        "external"
+      ],
+      "reachable": true,
+      "tls_version": "TLSv1.3",
+      "leaf": {
+        "subject": "O=Lab Web,CN=good.ext.test",
+        "issuer": "O=Lab Public Trust,CN=Lab Public Issuing CA 1",
+        "serial": "0x1006",
+        "not_before": "2026-12-07T04:00:44Z",
+        "not_after": "2027-03-07T04:00:44Z",
+        "sans": [
+          "good.ext.test"
+        ],
+        "key": "EC P-256",
+        "signature": "ecdsa-with-SHA256",
+        "spki_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "chain": {
+        "presented": 2,
+        "trusted": true,
+        "completed_via": null,
+        "path": [
+          "CN=revoked.ext.test",
+          "CN=Lab Public Issuing CA 1",
+          "CN=Lab Public Root CA"
+        ]
+      },
+      "revocation": {
+        "ocsp": "good",
+        "crl": "good",
+        "detail": null
+      },
+      "findings": []
+    },
+    {
+      "host": "revoked.ext.test",
+      "port": 443,
+      "key": "revoked.ext.test",
+      "tags": [
+        "external"
+      ],
+      "reachable": true,
+      "tls_version": "TLSv1.3",
+      "leaf": {
+        "subject": "O=Lab Web,CN=revoked.ext.test",
+        "issuer": "O=Lab Public Trust,CN=Lab Public Issuing CA 1",
+        "serial": "0x1006",
+        "not_before": "2026-12-07T04:00:44Z",
+        "not_after": "2027-03-07T04:00:44Z",
+        "sans": [
+          "revoked.ext.test"
+        ],
+        "key": "EC P-256",
+        "signature": "ecdsa-with-SHA256",
+        "spki_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "chain": {
+        "presented": 2,
+        "trusted": true,
+        "completed_via": null,
+        "path": [
+          "CN=revoked.ext.test",
+          "CN=Lab Public Issuing CA 1",
+          "CN=Lab Public Root CA"
+        ]
+      },
+      "revocation": {
+        "ocsp": "revoked",
+        "crl": "revoked",
+        "detail": "keyCompromise"
+      },
+      "findings": [
+        {
+          "code": "REVOKED",
+          "severity": "critical",
+          "message": "OCSP and CRL both report revoked (keyCompromise)"
+        }
+      ]
+    },
+    {
+      "host": "incomplete.ext.test",
+      "port": 443,
+      "key": "incomplete.ext.test",
+      "tags": [
+        "external"
+      ],
+      "reachable": true,
+      "tls_version": "TLSv1.3",
+      "leaf": {
+        "subject": "O=Lab Web,CN=incomplete.ext.test",
+        "issuer": "O=Lab Public Trust,CN=Lab Public Issuing CA 1",
+        "serial": "0x1006",
+        "not_before": "2026-12-07T04:00:44Z",
+        "not_after": "2027-03-07T04:00:44Z",
+        "sans": [
+          "incomplete.ext.test"
+        ],
+        "key": "EC P-256",
+        "signature": "ecdsa-with-SHA256",
+        "spki_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "chain": {
+        "presented": 1,
+        "trusted": true,
+        "completed_via": "aia",
+        "path": [
+          "CN=revoked.ext.test",
+          "CN=Lab Public Issuing CA 1",
+          "CN=Lab Public Root CA"
+        ]
+      },
+      "revocation": {
+        "ocsp": "good",
+        "crl": "good",
+        "detail": null
+      },
+      "findings": [
+        {
+          "code": "INCOMPLETE_CHAIN",
+          "severity": "medium",
+          "message": "the server sent 1 cert(s); the path only builds with an AIA fetch"
+        }
+      ]
+    },
+    {
+      "host": "ca.corp.test",
+      "port": 9000,
+      "key": "ca.corp.test:9000",
+      "tags": [
+        "internal"
+      ],
+      "reachable": false,
+      "tls_version": null,
+      "leaf": null,
+      "chain": null,
+      "revocation": null,
+      "findings": [
+        {
+          "code": "UNREACHABLE",
+          "severity": "high",
+          "message": "ca.corp.test:9000: timeout"
+        }
+      ]
+    }
+  ],
+  "crls": [
+    {
+      "url": "http://pki.ext.test/pub-issuing.crl",
+      "number": 4099,
+      "this_update": "2026-12-07T04:00:44Z",
+      "next_update": "2026-12-07T10:00:44Z",
+      "revoked_count": 1,
+      "findings": [
+        {
+          "code": "CRL_STALE",
+          "severity": "critical",
+          "message": "nextUpdate passed 2.0h ago, clients will fail closed"
+        }
+      ]
+    }
+  ]
+}

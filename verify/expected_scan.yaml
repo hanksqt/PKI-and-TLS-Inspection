@@ -1,0 +1,15 @@
+targets:
+  good.ext.test: []
+  bank.ext.test: []
+  pinned.ext.test: []
+  mtls.ext.test: []
+  revoked.ext.test: [REVOKED]
+  expired.ext.test: [CERT_EXPIRED]
+  wronghost.ext.test: [HOSTNAME_MISMATCH]
+  selfsigned.ext.test: [SELF_SIGNED, UNTRUSTED_CHAIN]
+  incomplete.ext.test: [INCOMPLETE_CHAIN]
+  intranet.corp.test: []
+  ca.corp.test:9000: []
+crls:
+  http://pki.ext.test/pub-issuing.crl: []
+  http://pki.ext.test/pub-root.crl: []

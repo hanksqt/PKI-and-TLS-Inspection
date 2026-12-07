@@ -699,7 +699,7 @@ slow:
 
 scan:
 	@mkdir -p reports
-	docker exec clab-tlslab-noc tlslab scan --inventory /lab/noc/inventory.yaml \
+	docker exec -u $$(id -u):$$(id -g) clab-tlslab-noc tlslab scan --inventory /lab/noc/inventory.yaml \
 	  --out-dir /lab/reports --format json,md,html || true
 	$(TLSLAB) lab check-scan reports/scan.json verify/expected_scan.yaml
 
@@ -2106,6 +2106,8 @@ scenarios:
       - probe: {from: client1, host: good.ext.test}
         eventually: {timeout: 90, interval: 3, record: seconds_to_outage}
         expect: {http_status: 503, squid_tls_code: X509_V_ERR_CRL_HAS_EXPIRED}
+      - node: {name: noc, cmd: "tlslab scan --inventory /lab/noc/inventory.yaml"}
+        scan_expect: {crl: http://pki.ext.test/pub-issuing.crl, code: CRL_STALE, severity: critical}
       - host: scripts/publish_crl.sh
       - probe: {from: client1, host: good.ext.test}
         eventually: {timeout: 90, interval: 3, record: seconds_to_recover}
@@ -2529,7 +2531,8 @@ targets:
   - {host: selfsigned.ext.test, tags: [external]}
   - {host: incomplete.ext.test, tags: [external]}
   - {host: intranet.corp.test, tags: [internal, short-lived], warn_before: 1m, critical_before: 30s, max_validity: 1d}
-  - {host: ca.corp.test, port: 9000, tags: [internal], warn_before: 1m, critical_before: 30s, max_validity: 1d}
+  # step-ca's own TLS cert is 24h, backdated 1 minute like everything it issues: 24h1m.
+  - {host: ca.corp.test, port: 9000, tags: [internal], warn_before: 1m, critical_before: 30s, max_validity: 25h}
 
 crls:
   - {url: http://pki.ext.test/pub-issuing.crl, issuer: /lab/pki/pub-issuing.crt, warn_before: 2d, critical_before: 12h}
@@ -2620,7 +2623,7 @@ crls:
   http://pki.ext.test/pub-root.crl: []
 ```
 
-One expectation is not tested and may need adjusting once you see real output: `ca.corp.test:9000` (step-ca's own serving cert lifetime is not something I could confirm, so `max_validity: 1d` and the 1 minute warning may need tuning). If you change it, write down why in the commit. `mtls.ext.test` is safe to scan without a client cert: in the prototype the TLS handshake completed and nginx answered HTTP 400 at the HTTP layer.
+One expectation was not tested when this was written: `ca.corp.test:9000`. Measured in phase 12: step-ca's own serving cert is 24 hours, backdated by 1 minute like every cert it issues, so it lives 24h1m and `max_validity: 1d` reported `LONG_VALIDITY`. The target now allows 25h. intranet's ACME cert is 6 minutes on paper for the same reason, well under its 1d. `mtls.ext.test` is safe to scan without a client cert: in the prototype the TLS handshake completed and nginx answered HTTP 400 at the HTTP layer.
 
 Also add B04's scan check: after `scripts/publish_crl.sh --stale` and before the fresh CRL is published, the scanner must report `CRL_STALE` (critical) on `pub-issuing.crl`. Implement it as a `node:` step in B04 that runs the scanner and a `scan_expect` key in the runner.
 

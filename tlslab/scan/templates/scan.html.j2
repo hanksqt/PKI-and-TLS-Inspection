@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Certificate inventory scan {{ doc.generated_at }}</title>
+<style>
+  :root { --fg: #1f2328; --muted: #59636e; --line: #d1d9e0; --bg: #ffffff; --head: #f6f8fa;
+          --critical: #a40e26; --high: #bc4c00; --medium: #9a6700; --low: #0969da; --ok: #1a7f37; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #e6edf3; --muted: #9198a1; --line: #3d444d; --bg: #0d1117; --head: #151b23;
+            --critical: #ff7b72; --high: #ffa657; --medium: #d29922; --low: #79c0ff; --ok: #3fb950; }
+  }
+  body { font: 15px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); margin: 2rem auto; max-width: 75rem; padding: 0 1rem; }
+  h1 { font-size: 1.5rem; margin-bottom: .25rem; }
+  h2 { font-size: 1.15rem; margin-top: 2rem; }
+  p.meta { color: var(--muted); margin-top: 0; }
+  .counts { display: flex; gap: .5rem; flex-wrap: wrap; margin: 1rem 0; }
+  .count { border: 1px solid var(--line); border-radius: 6px; padding: .35rem .75rem; }
+  .count b { font-variant-numeric: tabular-nums; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border-bottom: 1px solid var(--line); padding: .45rem .6rem; text-align: left; vertical-align: top; }
+  th { background: var(--head); font-weight: 600; }
+  code { font-size: .9em; }
+  .sev { display: inline-block; font-size: .8rem; font-weight: 600; border: 1px solid currentColor; border-radius: 4px; padding: 0 .35rem; margin: 0 .25rem .2rem 0; white-space: nowrap; }
+  .critical { color: var(--critical); } .high { color: var(--high); } .medium { color: var(--medium); } .low { color: var(--low); } .ok { color: var(--ok); }
+  .msg { color: var(--muted); font-size: .9rem; }
+</style>
+</head>
+<body>
+<h1>Certificate inventory scan</h1>
+<p class="meta">Generated {{ doc.generated_at }} from <code>{{ doc.inventory }}</code>. {{ doc.summary.targets }} targets, {{ doc.summary.crls }} CRLs. Exit code {{ doc.summary.exit_code }} (fail on {{ doc.summary.fail_on }}).</p>
+<div class="counts">
+{% for sev in severities %}
+  <span class="count {{ sev }}"><b>{{ doc.summary.findings[sev] }}</b> {{ sev }}</span>
+{% endfor %}
+</div>
+
+<h2>Targets</h2>
+<table>
+  <thead><tr><th>Target</th><th>Findings</th><th>Issuer</th><th>Expires</th><th>Chain</th><th>TLS</th></tr></thead>
+  <tbody>
+{% for t in doc.targets %}
+    <tr>
+      <td><code>{{ t.key }}</code>{% if t.tags %}<div class="msg">{{ t.tags | join(", ") }}</div>{% endif %}</td>
+      <td>
+{% for f in t.findings %}
+        <span class="sev {{ f.severity }}">{{ f.code }}</span><div class="msg">{{ f.message }}</div>
+{% else %}
+        <span class="sev ok">OK</span>
+{% endfor %}
+      </td>
+      <td>{{ t.leaf.issuer if t.leaf else "-" }}</td>
+      <td>{{ t.leaf.not_after if t.leaf else "-" }}</td>
+      <td>{{ chain_text(t.chain) }}{% if t.chain and t.chain.path %}<div class="msg">{{ t.chain.path | join(" > ") }}</div>{% endif %}</td>
+      <td>{{ t.tls_version or "-" }}</td>
+    </tr>
+{% endfor %}
+  </tbody>
+</table>
+
+<h2>CRLs</h2>
+<table>
+  <thead><tr><th>CRL</th><th>Findings</th><th>Number</th><th>Next update</th><th>Revoked</th></tr></thead>
+  <tbody>
+{% for c in doc.crls %}
+    <tr>
+      <td><code>{{ c.url }}</code></td>
+      <td>
+{% for f in c.findings %}
+        <span class="sev {{ f.severity }}">{{ f.code }}</span><div class="msg">{{ f.message }}</div>
+{% else %}
+        <span class="sev ok">OK</span>
+{% endfor %}
+      </td>
+      <td>{{ c.number if c.number is not none else "-" }}</td>
+      <td>{{ c.next_update or "-" }}</td>
+      <td>{{ c.revoked_count if c.revoked_count is not none else "-" }}</td>
+    </tr>
+{% else %}
+    <tr><td colspan="5">No CRLs in the inventory.</td></tr>
+{% endfor %}
+  </tbody>
+</table>
+</body>
+</html>

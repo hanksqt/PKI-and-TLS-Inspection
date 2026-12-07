@@ -249,6 +249,30 @@ def net_step(run: _Run, step: Step) -> None:
         raise StepFailed(f"{net.host}:{net.port}: {'; '.join(problems)}")
 
 
+def scan_check(out: str, want: dict) -> str:
+    """The finding named in scan_expect must be in the scan report the step printed."""
+    try:
+        doc = json.loads(out)
+        if "crl" in want:
+            name = want["crl"]
+            items = {c["url"]: c["findings"] for c in doc["crls"]}
+        else:
+            name = want["target"]
+            items = {t["key"]: t["findings"] for t in doc["targets"]}
+    except (json.JSONDecodeError, KeyError, TypeError) as exc:
+        raise StepFailed(f"scan output is not a scan report ({exc})") from exc
+    if name not in items:
+        raise StepFailed(f"scan report has no {name}")
+    found = [f for f in items[name] if f.get("code") == want["code"]]
+    seen = ", ".join(f"{f.get('code')} ({f.get('severity')})" for f in items[name]) or "no findings"
+    if not found or (
+        "severity" in want and all(f.get("severity") != want["severity"] for f in found)
+    ):
+        wanted = want["code"] + (f" ({want['severity']})" if "severity" in want else "")
+        raise StepFailed(f"scan: {name} has {seen}, want {wanted}")
+    return f"scan {name}: {seen}"
+
+
 def run_step(run: _Run, step: Step) -> None:
     lab = run.lab
     if step.kind == "probe":
@@ -261,7 +285,13 @@ def run_step(run: _Run, step: Step) -> None:
             raise StepFailed(f"host `{step.command}` exited {res.rc}: {_first_line(res)}")
     elif step.kind == "node":
         res = lab.exec(step.node, ["sh", "-c", step.command])
-        if res.rc != 0:
+        if step.scan_expect is not None:
+            if res.rc not in (0, 1):  # a scan with findings exits 1
+                raise StepFailed(
+                    f"{step.node} `{step.command}` exited {res.rc}: {_first_line(res)}"
+                )
+            run.observed = scan_check(res.out, step.scan_expect)
+        elif res.rc != 0:
             raise StepFailed(f"{step.node} `{step.command}` exited {res.rc}: {_first_line(res)}")
     elif step.kind == "apply_policy":
         try:

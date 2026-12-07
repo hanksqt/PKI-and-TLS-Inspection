@@ -79,8 +79,9 @@ def parse_squid_block(body: str) -> tuple[bool, str | None]:
 
 def error_name(exc: BaseException) -> str:
     """A short, stable name for a connection failure, e.g. handshake_failure."""
-    if isinstance(exc, ssl.SSLError) and exc.reason:
-        reason = exc.reason.lower()
+    reason = getattr(exc, "reason", None)  # set by OpenSSL, absent on a hand-made SSLError
+    if isinstance(exc, ssl.SSLError) and isinstance(reason, str) and reason:
+        reason = reason.lower()
         for prefix in ALERT_PREFIXES:
             if reason.startswith(prefix):
                 return reason[len(prefix) :]

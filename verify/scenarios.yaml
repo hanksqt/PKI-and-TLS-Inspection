@@ -144,6 +144,8 @@ scenarios:
       - probe: {from: client1, host: good.ext.test}
         eventually: {timeout: 90, interval: 3, record: seconds_to_outage}
         expect: {http_status: 503, squid_tls_code: X509_V_ERR_CRL_HAS_EXPIRED}
+      - node: {name: noc, cmd: "tlslab scan --inventory /lab/noc/inventory.yaml"}
+        scan_expect: {crl: http://pki.ext.test/pub-issuing.crl, code: CRL_STALE, severity: critical}
       - host: scripts/publish_crl.sh
       - probe: {from: client1, host: good.ext.test}
         eventually: {timeout: 90, interval: 3, record: seconds_to_recover}

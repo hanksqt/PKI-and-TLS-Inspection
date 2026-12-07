@@ -123,7 +123,7 @@ slow:
 
 scan:
 	@mkdir -p reports
-	docker exec clab-tlslab-noc tlslab scan --inventory /lab/noc/inventory.yaml \
+	docker exec -u $$(id -u):$$(id -g) clab-tlslab-noc tlslab scan --inventory /lab/noc/inventory.yaml \
 	  --out-dir /lab/reports --format json,md,html || true
 	$(TLSLAB) lab check-scan reports/scan.json verify/expected_scan.yaml
 

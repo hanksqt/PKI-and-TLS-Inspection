@@ -4,6 +4,7 @@ import argparse
 import json
 import sys
 from dataclasses import asdict
+from pathlib import Path
 
 from tlslab.errors import (
     EXIT_BAD_INPUT,
@@ -13,9 +14,14 @@ from tlslab.errors import (
     BadInputError,
     TlslabError,
 )
-from tlslab.labctl import checks, docker, report, runner, scenarios
+from tlslab.labctl import checks, checkscan, docker, report, runner, scenarios
 from tlslab.policy import lint, render
 from tlslab.probe import tls
+from tlslab.scan import fetch as scan_fetch
+from tlslab.scan import inventory as scan_inventory
+from tlslab.scan import report as scan_report
+from tlslab.scan import runner as scan_runner
+from tlslab.validator import ocsp
 
 SEVERITIES = ["low", "medium", "high", "critical"]
 SCENARIOS_FILE = "verify/scenarios.yaml"
@@ -38,8 +44,15 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("scan", help="scan the certificate inventory")
     p.add_argument("--inventory", required=True, metavar="FILE")
     p.add_argument("--out-dir", metavar="DIR")
-    p.add_argument("--fail-on", choices=SEVERITIES)
-    p.add_argument("--format", help="comma separated: json,md,html")
+    p.add_argument(
+        "--fail-on",
+        choices=SEVERITIES,
+        help="lowest severity that makes the exit code 1 (default: any finding)",
+    )
+    p.add_argument(
+        "--format",
+        help="comma separated: json,md,html (default: all three with --out-dir, json without)",
+    )
 
     report = sub.add_parser("report", help="reports from lab logs")
     report_sub = report.add_subparsers(dest="kind", required=True, metavar="KIND")
@@ -107,6 +120,13 @@ def _lab(args: argparse.Namespace) -> int:
         took = runner.policy_apply(args.file, docker.exec_in)
         print(f"PASS  policy-apply: {args.file} loaded in {took:.1f}s")
         return EXIT_OK
+    if args.action == "check-scan":
+        results = checkscan.check_files(args.report_json, args.expected_yaml)
+        for ok, text in results:
+            print(f"{'PASS' if ok else 'FAIL'}  {text}")
+        passed = sum(ok for ok, _ in results)
+        print(f"check-scan: {passed}/{len(results)} match {args.expected_yaml}")
+        return EXIT_OK if passed == len(results) else EXIT_FAILED
     if args.action == "check" and args.what in ("net", "web"):
         suite = {"net": checks.NET_CHECKS, "web": checks.WEB_CHECKS}[args.what]
         return _report(checks.run_checks(docker.exec_in, suite))
@@ -135,6 +155,44 @@ def _scenarios(args: argparse.Namespace) -> int:
         f"{passed}/{len(outcomes)} passed" + (f", report in {args.report}" if args.report else "")
     )
     return EXIT_OK if passed == len(outcomes) else EXIT_FAILED
+
+
+def _scan(args: argparse.Namespace) -> int:
+    try:
+        formats = scan_report.parse_formats(args.format)
+    except ValueError as exc:
+        raise BadInputError(str(exc)) from exc
+    if not args.out_dir:
+        if args.format and len(formats) > 1:
+            raise BadInputError("more than one --format needs --out-dir")
+        formats = formats if args.format else ["json"]
+    inv = scan_inventory.load_inventory_file(args.inventory)
+    trust = scan_runner.load_trust(inv)
+    scan_fetch.require_unverified_chain()
+    net = scan_runner.Net(tls=scan_fetch.tls_chain, get=scan_fetch.http_get, post=ocsp.http_fetch)
+
+    def progress(r) -> None:
+        codes = ", ".join(f.code for f in r.findings) or "ok"
+        print(f"scan: {r.target.key}: {codes}", file=sys.stderr, flush=True)
+
+    doc = scan_report.document(
+        scan_runner.scan(inv, trust, net, progress), args.inventory, args.fail_on or "low"
+    )
+    if not args.out_dir:
+        sys.stdout.write(scan_report.RENDER[formats[0]](doc))
+        return doc["summary"]["exit_code"]
+    out = Path(args.out_dir)
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise TlslabError(f"cannot create {out}: {exc.strerror or exc}") from exc
+    for fmt in formats:
+        render.write_atomic(str(out / f"scan.{fmt}"), scan_report.RENDER[fmt](doc))
+    counts = ", ".join(f"{n} {sev}" for sev, n in doc["summary"]["findings"].items())
+    print(
+        f"scan: {len(doc['targets'])} targets, {len(doc['crls'])} CRLs, {counts}; wrote {', '.join(f'scan.{f}' for f in formats)} to {out}"
+    )
+    return doc["summary"]["exit_code"]
 
 
 def _load_pins(path: str) -> dict[str, str]:
@@ -197,7 +255,7 @@ def _policy(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-HANDLERS = {"lab": _lab, "policy": _policy, "probe": _probe}
+HANDLERS = {"lab": _lab, "policy": _policy, "probe": _probe, "scan": _scan}
 
 
 def main(argv: list[str] | None = None) -> int:

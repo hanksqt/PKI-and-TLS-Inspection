@@ -9,6 +9,7 @@ import yaml
 from tlslab.errors import BadInputError
 from tlslab.policy.loader import valid_hostname
 from tlslab.probe.tls import ProbeResult, split_proxy
+from tlslab.scan.models import CODES, SEVERITIES
 
 GROUPS = ("core", "routing", "break", "slow")
 MODES = ("explicit", "intercept")
@@ -84,6 +85,7 @@ class Step:
     command: str | None = None  # host: laptop command; node: shell command in the container
     node: str | None = None
     policy: str | None = None
+    scan_expect: dict | None = None  # node: the command prints a scan report to check
 
 
 @dataclass(frozen=True)
@@ -197,6 +199,19 @@ class _Loader:
             self.bad(f"{path}.counter_increases", "want an nft counter name")
         return data
 
+    def scan_expect(self, value, path: str) -> dict | None:
+        """{crl: URL or target: KEY, code: CODE, severity: optional}"""
+        data = self.mapping(value, path, ("crl", "target", "code", "severity"))
+        if data is None:
+            return None
+        if ("crl" in data) == ("target" in data):
+            self.bad(path, "want exactly one of crl or target")
+        if data.get("code") not in CODES:
+            self.bad(f"{path}.code", f"unknown finding code {data.get('code')!r}")
+        if "severity" in data and data["severity"] not in SEVERITIES:
+            self.bad(f"{path}.severity", f"want one of {', '.join(SEVERITIES)}")
+        return data
+
     def eventually(self, value, path: str) -> Eventually | None:
         data = self.mapping(value, path, ("timeout", "interval", "record"))
         if data is None:
@@ -216,7 +231,12 @@ class _Loader:
             self.bad(path, f"want exactly one of {', '.join(STEP_KINDS)}, got {kinds or 'none'}")
             return None
         kind = kinds[0]
-        extra = ("expect", "eventually") if kind in ("probe", "tcp_connect", "udp_send") else ()
+        extra = {
+            "probe": ("expect", "eventually"),
+            "tcp_connect": ("expect",),
+            "udp_send": ("expect",),
+        }
+        extra = extra.get(kind, ("scan_expect",) if kind == "node" else ())
         for key in value:
             if key not in (kind, *extra):
                 self.bad(f"{path}.{key}", "unknown key")
@@ -248,6 +268,9 @@ class _Loader:
                 "node",
                 node=self.text(data, "name", f"{path}.node", NODE),
                 command=self.text(data, "cmd", f"{path}.node"),
+                scan_expect=self.scan_expect(value["scan_expect"], f"{path}.scan_expect")
+                if "scan_expect" in value
+                else None,
             )
         command = value[kind]
         if not isinstance(command, str) or not command.strip():

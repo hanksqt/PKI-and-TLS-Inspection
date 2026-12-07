@@ -1,0 +1,33 @@
+defaults:
+  port: 443
+  warn_before: 30d
+  critical_before: 7d
+  max_validity: 200d          # CA/B Forum max for public TLS certs issued since 2026-03-15 (100d from 2027-03-15, 47d from 2029-03-15)
+
+trust:
+  anchors: [/lab/pki/pub-root.crt, /lab/pki/corp-root.crt]
+  intermediates: []           # empty on purpose: report what a real client sees
+  fetch_aia: true             # follow caIssuers to tell "incomplete" from "untrusted"
+
+revocation:
+  ocsp: true
+  crl: true
+  timeout: 3s
+
+targets:
+  - {host: good.ext.test, tags: [external]}
+  - {host: bank.ext.test, tags: [external]}
+  - {host: pinned.ext.test, tags: [external]}
+  - {host: mtls.ext.test, tags: [external]}
+  - {host: revoked.ext.test, tags: [external]}
+  - {host: expired.ext.test, tags: [external]}
+  - {host: wronghost.ext.test, tags: [external]}
+  - {host: selfsigned.ext.test, tags: [external]}
+  - {host: incomplete.ext.test, tags: [external]}
+  - {host: intranet.corp.test, tags: [internal, short-lived], warn_before: 1m, critical_before: 30s, max_validity: 1d}
+  # step-ca's own TLS cert is 24h, backdated 1 minute like everything it issues: 24h1m.
+  - {host: ca.corp.test, port: 9000, tags: [internal], warn_before: 1m, critical_before: 30s, max_validity: 25h}
+
+crls:
+  - {url: http://pki.ext.test/pub-issuing.crl, issuer: /lab/pki/pub-issuing.crt, warn_before: 2d, critical_before: 12h}
+  - {url: http://pki.ext.test/pub-root.crl, issuer: /lab/pki/pub-root.crt, warn_before: 7d, critical_before: 1d}
