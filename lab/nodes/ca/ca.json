@@ -1,0 +1,22 @@
+{
+  "root": "/lab/pki/corp-root.crt",
+  "crt": "/lab/pki/corp-issuing.crt",
+  "key": "/lab/pki/corp-issuing.key",
+  "address": ":9000",
+  "dnsNames": ["ca.corp.test"],
+  "logger": {"format": "text"},
+  "db": {"type": "badgerv2", "dataSource": "/var/lib/step-ca/db"},
+  "authority": {
+    "claims": {
+      "minTLSCertDuration": "1m",
+      "defaultTLSCertDuration": "5m",
+      "maxTLSCertDuration": "24h",
+      "disableRenewal": false,
+      "allowRenewalAfterExpiry": false
+    },
+    "provisioners": [
+      {"type": "ACME", "name": "acme"}
+    ]
+  },
+  "tls": {"minVersion": 1.2, "maxVersion": 1.3, "renegotiation": false}
+}

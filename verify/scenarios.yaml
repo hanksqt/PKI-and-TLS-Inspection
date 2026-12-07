@@ -204,9 +204,14 @@ scenarios:
     group: slow
     modes: [explicit]
     steps:
-      - node: {name: ca, cmd: "pkill step-ca"}
-      - probe: {from: client1, host: intranet.corp.test, direct: true}
+      # step-ca is PID 1 in the ca container, so the outage cuts it off the network instead.
+      - node: {name: ca, cmd: "ip link set eth1 down"}
+      - probe: {from: client1, host: intranet.corp.test, direct: true, save_as: expired}
         eventually: {timeout: 420, interval: 15, record: seconds_to_expiry}
         expect: {verified: false, verify_code: 10}
+      - node: {name: ca, cmd: "ip link set eth1 up && ip route replace default via 10.30.30.1 dev eth1"}
+      - probe: {from: client1, host: intranet.corp.test, direct: true}
+        eventually: {timeout: 180, interval: 5, record: seconds_to_recover}
+        expect: {verified: true, serial_differs_from: expired}
     cleanup:
-      - host: containerlab deploy -t tlslab.clab.yml --reconfigure --node-filter ca,intranet
+      - node: {name: ca, cmd: "ip link set eth1 up && ip route replace default via 10.30.30.1 dev eth1"}

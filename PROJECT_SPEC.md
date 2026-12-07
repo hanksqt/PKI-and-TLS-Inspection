@@ -294,7 +294,7 @@ Slow scenarios (nightly CI only):
 | ID | Action | Expected |
 |---|---|---|
 | L01 | Wait up to 6 minutes | `step ca renew --daemon` renews intranet with no help, serial changes |
-| L02 | Stop step-ca, wait for the 5 minute cert to expire | Scanner reports `CERT_EXPIRED` on intranet, client1 gets a verify failure. Start step-ca again: renewal fails because the cert is expired, start.sh falls back to a fresh ACME order, service recovers |
+| L02 | Cut the CA off the network (`ip link set eth1 down` on ca), wait for the 5 minute cert to expire | Scanner reports `CERT_EXPIRED` on intranet, client1 gets a verify failure. Bring the link back: renewal fails because the cert is expired, start.sh falls back to a fresh ACME order, service recovers. (Not `pkill step-ca`: step-ca is PID 1, so that stops the container, and containerlab 0.77 can't redeploy part of a running lab: `deploy --reconfigure --node-filter ca,intranet` removed both nodes, then refused because the lab already exists.) |
 
 ### 2.9 Decryption policy model and how it maps to Squid
 
@@ -2166,15 +2166,20 @@ scenarios:
     group: slow
     modes: [explicit]
     steps:
-      - node: {name: ca, cmd: "pkill step-ca"}
-      - probe: {from: client1, host: intranet.corp.test, direct: true}
+      # step-ca is PID 1 in the ca container, so the outage cuts it off the network instead.
+      - node: {name: ca, cmd: "ip link set eth1 down"}
+      - probe: {from: client1, host: intranet.corp.test, direct: true, save_as: expired}
         eventually: {timeout: 420, interval: 15, record: seconds_to_expiry}
         expect: {verified: false, verify_code: 10}
+      - node: {name: ca, cmd: "ip link set eth1 up && ip route replace default via 10.30.30.1 dev eth1"}
+      - probe: {from: client1, host: intranet.corp.test, direct: true}
+        eventually: {timeout: 180, interval: 5, record: seconds_to_recover}
+        expect: {verified: true, serial_differs_from: expired}
     cleanup:
-      - host: containerlab deploy -t tlslab.clab.yml --reconfigure --node-filter ca,intranet
+      - node: {name: ca, cmd: "ip link set eth1 up && ip route replace default via 10.30.30.1 dev eth1"}
 ```
 
-Note on L02 cleanup: `--node-filter` support for `deploy --reconfigure` is not tested. If it doesn't work, redeploy the whole lab in the slow job.
+Note on L02 (tested in phase 11): `deploy --reconfigure --node-filter ca,intranet` does not work on containerlab 0.77. It removed both nodes, then refused to deploy because the lab already exists, and sw1 lost its ports to them. L02 now cuts the CA off with `ip link set eth1 down` and brings it back, so nothing gets redeployed and the start.sh recovery path is part of the test.
 
 Files: `lab/nodes/fw/squid.conf`, `verify/scenarios.yaml`, `tlslab/labctl/scenarios.py`, `tlslab/labctl/runner.py`, `tlslab/labctl/report.py`, `tlslab/squidlog/parse.py`, `tests/fixtures/access.sample.log`, `tests/test_scenarios_schema.py`, `tests/test_runner.py`, `tests/test_squidlog_parse.py`.
 
