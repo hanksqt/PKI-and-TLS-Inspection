@@ -1648,7 +1648,7 @@ Implement `tlslab probe tls` now (section 4, phase 7 uses it heavily). Output is
 Probe behaviour:
 
 1. Connect directly, or through `--proxy` with `http.client.HTTPSConnection(proxy).set_tunnel(host, port)` (tested pattern).
-2. Use `ssl.create_default_context(cafile=...)` (system trust when no `--cafile`). On `ssl.SSLCertVerificationError` record `verify_message` and `verify_code`, then reconnect with `CERT_NONE` and `check_hostname=False` so the presented cert can still be described.
+2. Use `ssl.create_default_context(cafile=...)` (system trust when no `--cafile`). On `ssl.SSLCertVerificationError` record its `verify_message` as `verify_error`, and `verify_code`, then reconnect with `CERT_NONE` and `check_hostname=False` so the presented cert can still be described.
 3. Send `GET --path`, read the whole body, record the status and the first 80 bytes. Squid's block page (template `ERR_SECURE_CONNECT_FAIL`) contains the text `Failed to establish a secure connection` and the line `(TLS code: X509_V_ERR_...)`. Set `squid_block` true when the first is present and `squid_tls_code` from the regex `TLS code: ([A-Z0-9_]+)` (template read from the Squid 6.14 package, not tested end to end).
 4. With `--pin-file`, compare the SPKI SHA-256 (base64) for this host and set `pin_ok`.
 5. Any TLS handshake failure that isn't a verify error sets `error` (for example `"handshake_failure"` for S03) and exits 1.
@@ -3052,6 +3052,7 @@ From my memory of PAN-OS (your Zero One experience is the better source). Check 
 | Weird Docker networking on WSL | Docker Desktop and Docker Engine both installed | Use Docker Engine inside WSL only (inferred recommendation; Containerlab's Windows docs cover both) |
 | Valid certs show "not yet valid" | WSL clock drifted after the laptop slept | `wsl --shutdown` and reopen, or `sudo hwclock -s` |
 | Node lost its interfaces after a restart | `docker restart` on a Containerlab node | `make redeploy` |
+| Nodes serve old certs or files vanish after `make pki` | `stage_pki.sh` deletes and recreates `build/pki` and `build/publish`, so running nodes keep the deleted bind-mount directories | `make redeploy` after every `make pki` or `make stage` |
 | Squid won't start: `Permission denied` on the key | The 0600 key is owned by root | fw's `start.sh` must `install -o proxy` the key (phase 4 script) |
 | Every decrypted site gives 503 with `X509_V_ERR_CRL_HAS_EXPIRED` | Stale CRL (B04, on purpose or not) | `make crl-fresh`, check `crl-sync.log` |
 | Self-signed site gives 503 instead of a forward-untrust cert | `X509_V_ERR_UNABLE_TO_GET_CRL` is denied | Set `profile.revocation_unknown: allow` (section 2.9) |

@@ -205,3 +205,104 @@ def wait_ready(
         if not pending or clock() >= deadline:
             return pending
         sleep(interval)
+
+
+# PROJECT_SPEC phase 5: probe every persona from noc (services zone: routed, never
+# intercepted). (verified, verify_code, http_status); None status means don't care.
+PUB_ROOT = "/lab/pki/pub-root.crt"
+PUB_ISSUING = "/lab/pki/pub-issuing.crt"
+WEB_PERSONAS = {
+    "good": (True, None, 200),
+    "bank": (True, None, 200),
+    "pinned": (True, None, 200),
+    "blocked": (True, None, 200),
+    "revoked": (True, None, 200),  # plain TLS clients don't check revocation
+    "victim-a": (True, None, 200),
+    "victim-b": (True, None, 200),
+    "expired": (False, 10, None),
+    "wronghost": (False, 62, None),
+    "selfsigned": (False, 18, None),
+    "incomplete": (False, 20, None),
+    "mtls": (True, None, 400),  # no client cert: nginx answers 400
+}
+
+
+def probe_from(run: Executor, node: str, host: str, *extra: str) -> dict:
+    """Run `tlslab probe tls` on a lab node and return its JSON (exit 1 still has JSON)."""
+    argv = ["tlslab", "probe", "tls", "--host", host, *extra]
+    res = run(node, argv)
+    try:
+        doc = json.loads(res.out)
+    except json.JSONDecodeError as exc:
+        msg = (res.err or res.out).strip().splitlines()
+        raise CheckFailed(
+            f"{node}: probe {host} exited {res.rc}: {msg[0] if msg else exc}"
+        ) from exc
+    if not isinstance(doc, dict):
+        raise CheckFailed(f"{node}: probe {host} gave {type(doc).__name__}, want an object")
+    return doc
+
+
+def check_persona(run: Executor, name: str) -> str:
+    host = f"{name}.ext.test"
+    verified, code, status = WEB_PERSONAS[name]
+    r = probe_from(run, "noc", host, "--cafile", PUB_ROOT)
+    got = (r.get("verified"), r.get("verify_code"), r.get("http_status"))
+    bad = []
+    if r.get("error"):
+        bad.append(f"error {r['error']}")
+    if got[:2] != (verified, code) or (status is not None and got[2] != status):
+        bad.append(
+            f"verified={got[0]} code={got[1]} status={got[2]}, want {verified}/{code}/{status}"
+        )
+    if r.get("subject_cn") != host:
+        bad.append(f"served CN {r.get('subject_cn')}")
+    if bad:
+        raise CheckFailed(f"{host}: " + "; ".join(bad))
+    return f"verified={got[0]} code={got[1]} status={got[2]} issuer={r.get('issuer_cn')}"
+
+
+def check_aia(run: Executor) -> str:
+    cmd = "curl -fsS http://pki.ext.test/pub-issuing.crt | openssl x509 -inform DER -noout -subject"
+    out = _out(run, "noc", ["sh", "-c", cmd])
+    if "Lab Public Issuing CA 1" not in out:
+        raise CheckFailed(f"AIA cert subject is {out.strip()!r}")
+    return "pub-issuing.crt is DER: " + out.strip()
+
+
+def check_crl(run: Executor) -> str:
+    cmd = "curl -fsS http://pki.ext.test/pub-issuing.crl | openssl crl -inform DER -noout -text"
+    serials = _out(run, "noc", ["sh", "-c", cmd]).count("Serial Number:")
+    if serials != 1:
+        raise CheckFailed(f"CRL lists {serials} serials, want 1 (revoked.ext.test)")
+    return "pub-issuing.crl is DER and lists 1 serial"
+
+
+def check_ocsp(run: Executor, name: str, want: str) -> str:
+    serial = probe_from(run, "noc", f"{name}.ext.test", "--cafile", PUB_ROOT).get("serial")
+    if not isinstance(serial, str) or not serial.startswith("0x"):
+        raise CheckFailed(f"no serial for {name}.ext.test: {serial!r}")
+    res = run(
+        "noc",
+        ["openssl", "ocsp", "-issuer", PUB_ISSUING, "-serial", serial, "-url", "http://ocsp.ext.test",
+         "-CAfile", PUB_ROOT, "-verify_other", PUB_ISSUING],
+    )  # fmt: skip
+    status = next(
+        (ln.split(":", 1)[1].strip() for ln in res.out.splitlines() if ln.startswith(serial + ":")),
+        None,
+    )
+    if res.rc != 0 or "Response verify OK" not in res.err or status != want:
+        msg = (res.err or res.out).strip().splitlines()
+        raise CheckFailed(
+            f"{name}.ext.test {serial}: status {status}, want {want} ({msg[0] if msg else res.rc})"
+        )
+    return f"{name}.ext.test {serial}: {status}, responder signature verified"
+
+
+WEB_CHECKS = [
+    *[(f"{name}.ext.test", lambda run, n=name: check_persona(run, n)) for name in WEB_PERSONAS],
+    ("AIA", check_aia),
+    ("CRL", check_crl),
+    ("OCSP good", lambda run: check_ocsp(run, "good", "good")),
+    ("OCSP revoked", lambda run: check_ocsp(run, "revoked", "revoked")),
+]

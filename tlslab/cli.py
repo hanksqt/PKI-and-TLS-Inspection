@@ -1,10 +1,13 @@
 """The tlslab command line. Subcommands are wired up phase by phase."""
 
 import argparse
+import json
 import sys
+from dataclasses import asdict
 
-from tlslab.errors import EXIT_FAILED, EXIT_OK, EXIT_RUNTIME, TlslabError
+from tlslab.errors import EXIT_FAILED, EXIT_OK, EXIT_RUNTIME, BadInputError, TlslabError
 from tlslab.labctl import checks, docker
+from tlslab.probe import tls
 
 SEVERITIES = ["low", "medium", "high", "critical"]
 
@@ -89,12 +92,53 @@ def _lab(args: argparse.Namespace) -> int:
             return EXIT_FAILED
         print(f"PASS  lab wait: all {len(checks.NODES)} nodes ready")
         return EXIT_OK
-    if args.action == "check" and args.what == "net":
-        return _report(checks.run_checks(docker.exec_in, checks.NET_CHECKS))
+    if args.action == "check" and args.what in ("net", "web"):
+        suite = {"net": checks.NET_CHECKS, "web": checks.WEB_CHECKS}[args.what]
+        return _report(checks.run_checks(docker.exec_in, suite))
     return _not_implemented(args)
 
 
-HANDLERS = {"lab": _lab}
+def _load_pins(path: str) -> dict[str, str]:
+    try:
+        with open(path, encoding="utf-8") as f:
+            pins = json.load(f)
+    except (OSError, ValueError) as exc:
+        raise BadInputError(f"pin file {path}: {exc}") from exc
+    if not isinstance(pins, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) for k, v in pins.items()
+    ):
+        raise BadInputError(f"pin file {path}: want a JSON object of host to base64 SPKI hash")
+    return pins
+
+
+def _probe(args: argparse.Namespace) -> int:
+    if args.proxy is not None:
+        try:
+            tls.split_proxy(args.proxy)
+        except ValueError as exc:
+            raise BadInputError(str(exc)) from exc
+    if (args.client_cert is None) != (args.client_key is None):
+        raise BadInputError("--client-cert and --client-key go together")
+    pins = _load_pins(args.pin_file) if args.pin_file else None
+    try:
+        result = tls.probe(
+            args.host,
+            args.port,
+            proxy=args.proxy,
+            cafile=args.cafile,
+            client_cert=args.client_cert,
+            client_key=args.client_key,
+            pins=pins,
+            path=args.path,
+            timeout=args.timeout,
+        )
+    except OSError as exc:  # connection failures are caught inside; this is cafile/cert loading
+        raise BadInputError(f"cannot load CA file or client cert: {exc}") from exc
+    print(json.dumps(asdict(result)))
+    return EXIT_FAILED if result.error else EXIT_OK
+
+
+HANDLERS = {"lab": _lab, "probe": _probe}
 
 
 def main(argv: list[str] | None = None) -> int:
