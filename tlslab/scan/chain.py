@@ -93,8 +93,10 @@ def _name(leaf: x509.Certificate) -> x509.GeneralName | None:
 
 
 def _first_line(exc: Exception) -> str:
+    """The verifier's reason, without the cert dump it appends."""
     text = str(exc).strip().splitlines()
-    return text[0][:160] if text else type(exc).__name__
+    line = text[0].split(" (encountered processing", 1)[0] if text else ""
+    return line[:160] or type(exc).__name__
 
 
 def classify(
@@ -129,7 +131,11 @@ def classify(
     except VerificationError as exc:
         result.trusted = False
         result.findings.append(
-            Finding("UNTRUSTED_CHAIN", f"no path to a trust anchor: {_first_line(exc)}")
+            Finding(
+                "UNTRUSTED_CHAIN",
+                "no path to a trust anchor: "
+                + ("the leaf is self-signed" if leaf.issuer == leaf.subject else _first_line(exc)),
+            )
         )
         return result
     result.trusted = True

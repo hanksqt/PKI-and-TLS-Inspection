@@ -103,7 +103,7 @@ In the prototype the AIA fetch worked, but validation then failed with `X509_V_E
 sslproxy_foreign_intermediate_certs /etc/squid/pki/foreign-intermediates.pem
 ```
 
-The lab keeps both lines. The intermediate store handles the sites I know about, and AIA is there for the rest. Loading known intermediates ahead of time is a habit on Palo Alto firewalls too, from memory of PAN-OS (check the docs before quoting me). With the store in place S08 passes: the client gets a complete chain from the Corp inspection CA, even though the real server never sent one.
+The lab keeps both lines. The intermediate store handles the sites I know about, and AIA is there for the rest. PAN-OS has the AIA half as a decryption profile setting, Automatically Fetch Intermediate Certificates (see [palo-alto-mapping.md](palo-alto-mapping.md)). With the store in place S08 passes: the client gets a complete chain from the Corp inspection CA, even though the real server never sent one.
 
 ## Keeping the CRL fresh
 

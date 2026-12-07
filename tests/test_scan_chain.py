@@ -72,6 +72,15 @@ def test_self_signed_leaf_is_untrusted(certs, scan_pki):
     leaf, _ = certs.make("self.scan.test", sans=["self.scan.test"])
     r = chain.classify(leaf, [], [scan_pki.root[0]], get=Getter({}), cache={})
     assert r.trusted is False and [f.code for f in r.findings] == ["UNTRUSTED_CHAIN"]
+    assert r.findings[0].message == "no path to a trust anchor: the leaf is self-signed"
+
+
+def test_verifier_reason_drops_the_cert_dump():
+    exc = ValueError(
+        "validation failed: no issuer (encountered processing <Certificate(subject=x)>)"
+    )
+    assert chain._first_line(exc) == "validation failed: no issuer"
+    assert chain._first_line(ValueError("")) == "ValueError"
 
 
 def test_chain_is_judged_apart_from_expiry_and_name(scan_pki):
