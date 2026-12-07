@@ -25,8 +25,6 @@ SUBCOMMANDS = [
 
 # One valid invocation per leaf command; each must parse and report "not implemented".
 INVOCATIONS = [
-    ["policy", "lint", "p.yaml"],
-    ["policy", "render", "p.yaml", "-o", "out.conf"],
     ["scan", "--inventory", "inv.yaml", "--fail-on", "high", "--format", "json,md"],
     ["report", "squid-log", "access.log", "--since", "1700000000"],
     ["lab", "check", "pki"],

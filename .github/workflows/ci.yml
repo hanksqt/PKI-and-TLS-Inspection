@@ -40,6 +40,12 @@ jobs:
       - name: Unit tests
         run: pytest --cov=tlslab --cov-report=term-missing
 
+      - name: Default policy renders to the committed golden file
+        run: tlslab policy render policy/decryption.yaml | diff -u tests/golden/policy.conf -
+
+      - name: Demo policies lint clean
+        run: for f in policy/demos/*.yaml; do tlslab policy lint "$f"; done
+
   # The PKI scripts shell out to openssl, so they get their own job.
   pki:
     name: pki (build, stage, openssl assertions)

@@ -12,7 +12,7 @@ ONLY    ?=
 # containerlab is setuid for clab_admins members; CI passes CLAB="sudo containerlab".
 CLAB    ?= containerlab
 
-.PHONY: help preflight venv lint test pki pki-check stage policy images images-check deploy redeploy wait \
+.PHONY: help preflight venv lint test pki pki-check stage policy policy-parse images images-check deploy redeploy wait \
         check-net check-web scenarios break slow scan report all destroy status clean \
         revoke crl-stale crl-fresh shell logs golden
 
@@ -62,6 +62,20 @@ policy:
 	$(TLSLAB) policy lint policy/decryption.yaml
 	@mkdir -p build/squid
 	$(TLSLAB) policy render policy/decryption.yaml -o build/squid/policy.conf
+
+# Squid parses the rendered include. It needs the files under their installed
+# names (fw's start.sh installs them), so mount each one where squid.conf expects it.
+policy-parse: policy
+	docker run --rm \
+	  -v $(CURDIR)/build/squid:/etc/squid/generated:ro \
+	  -v $(CURDIR)/lab/nodes/fw/squid.conf:/etc/squid/squid.conf:ro \
+	  -v $(CURDIR)/build/pki/fw/corp-inspect.crt:/etc/squid/pki/inspect.crt:ro \
+	  -v $(CURDIR)/build/pki/fw/corp-inspect.key:/etc/squid/pki/inspect.key:ro \
+	  -v $(CURDIR)/build/pki/fw/pub-root.crt:/etc/squid/pki/upstream-roots.pem:ro \
+	  -v $(CURDIR)/build/pki/fw/pub-issuing.crt:/etc/squid/pki/foreign-intermediates.pem:ro \
+	  -v $(CURDIR)/build/pki/fw/pub-issuing.crl.pem:/etc/squid/pki/pub-issuing.crl.pem:ro \
+	  tlslab/fw squid -k parse -f /etc/squid/squid.conf
+	@echo "PASS  policy-parse: Squid accepts build/squid/policy.conf"
 
 images:
 	docker build -t tlslab/base:latest     -f images/base/Dockerfile     images/base

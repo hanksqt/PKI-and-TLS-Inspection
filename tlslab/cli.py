@@ -2,11 +2,20 @@
 
 import argparse
 import json
+import os
 import sys
 from dataclasses import asdict
 
-from tlslab.errors import EXIT_FAILED, EXIT_OK, EXIT_RUNTIME, BadInputError, TlslabError
+from tlslab.errors import (
+    EXIT_BAD_INPUT,
+    EXIT_FAILED,
+    EXIT_OK,
+    EXIT_RUNTIME,
+    BadInputError,
+    TlslabError,
+)
 from tlslab.labctl import checks, docker
+from tlslab.policy import lint, render
 from tlslab.probe import tls
 
 SEVERITIES = ["low", "medium", "high", "critical"]
@@ -138,7 +147,38 @@ def _probe(args: argparse.Namespace) -> int:
     return EXIT_FAILED if result.error else EXIT_OK
 
 
-HANDLERS = {"lab": _lab, "probe": _probe}
+def _policy(args: argparse.Namespace) -> int:
+    if args.action == "lint":
+        _, findings, _ = lint.lint_file(args.file)
+        for f in findings:
+            print(f.line())
+        print(lint.summary(findings))
+        return EXIT_BAD_INPUT if any(f.is_error for f in findings) else EXIT_OK
+    text, findings = render.render_file(args.file)
+    for f in findings:
+        print(f.line(), file=sys.stderr)
+    if text is None:
+        print(f"tlslab: {args.file}: {lint.summary(findings)}", file=sys.stderr)
+        return EXIT_BAD_INPUT
+    if args.out:
+        write_atomic(args.out, text)
+    else:
+        sys.stdout.write(text)
+    return EXIT_OK
+
+
+def write_atomic(path: str, text: str) -> None:
+    """Write via a temp file and rename, so Squid never reads a half-written include."""
+    tmp = f"{path}.tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except OSError as exc:
+        raise TlslabError(f"cannot write {path}: {exc.strerror or exc}") from exc
+
+
+HANDLERS = {"lab": _lab, "policy": _policy, "probe": _probe}
 
 
 def main(argv: list[str] | None = None) -> int:

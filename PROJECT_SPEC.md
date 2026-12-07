@@ -1757,11 +1757,12 @@ Lint rules. Errors (`E`) make `lint` and `render` exit 3. Warnings (`W`) print b
 
 | Code | Check |
 |---|---|
+| E000 | Malformed: not YAML, a wrong type, a missing required key (`version`, `rules`, `trust`, and the trust paths the method needs), an unknown key below the top level, or text that could break out of its Squid line (a newline in `reason`, a space in a trust path) |
 | E001 | Unknown top-level key |
 | E002 | `version` is not 1 |
 | E003 | Duplicate rule name |
 | E004 | Unknown action |
-| E005 | Unknown match key, or `any` combined with other keys |
+| E005 | Unknown match key, `any` combined with other keys, an empty `match`, or a match key with an empty list (it would match everything) |
 | E006 | Rule references an undefined zone |
 | E007 | Rule references an undefined category |
 | E008 | Invalid CIDR in a zone |
@@ -1875,7 +1876,7 @@ Acceptance check, all three:
 
 1. `tlslab policy lint policy/decryption.yaml` exits 0 and prints `0 errors, 1 warning (W101 health-and-medicine is empty)`.
 2. `tlslab policy render policy/decryption.yaml | diff -u tests/golden/policy.conf -` shows no difference.
-3. Squid accepts it: `docker run --rm -v $PWD/build/squid:/etc/squid/generated:ro -v $PWD/lab/nodes/fw/squid.conf:/etc/squid/squid.conf:ro tlslab/fw squid -k parse -f /etc/squid/squid.conf` exits 0. (Squid only parses here; missing cert files are fine at parse time. If it complains, mount `build/pki/fw` too.)
+3. Squid accepts it: `make policy-parse` exits 0. It runs `squid -k parse` in the fw image with the include, `squid.conf`, and each `build/pki/fw` file mounted under the name fw's `start.sh` installs it as. Squid 6.14 fails the parse with `FATAL: No valid signing certificate configured` when `inspect.crt` is missing, and the names differ from `build/pki/fw`, so mounting the folder isn't enough.
 
 ### Phase 7: Squid explicit proxy and the scenario runner (6 h)
 

@@ -1,0 +1,51 @@
+# Decryption policy for the edge proxy. First match wins, like a firewall rulebase.
+# Rendered into Squid config by `tlslab policy render`.
+# DEMO: the client-cert-apps rule is removed, so mtls.ext.test gets decrypted (B02).
+version: 1
+
+zones:
+  corp: [10.10.10.0/24]
+  guest: [10.20.20.0/24]
+
+categories:                       # stand-in for a URL category feed
+  financial-services: [bank.ext.test]
+  health-and-medicine: []
+  malware: [blocked.ext.test]
+
+rules:
+  - name: block-malware
+    match: {category: [malware]}
+    action: terminate
+  - name: guest-no-decrypt
+    match: {zone: [guest]}
+    action: no-decrypt
+    reason: Guest devices don't trust the inspection CA.
+  - name: finance-privacy
+    match: {category: [financial-services, health-and-medicine]}
+    action: no-decrypt
+    reason: Banking and health traffic is never decrypted.
+  - name: pinned-apps
+    match: {sni: [pinned.ext.test]}
+    action: no-decrypt
+    reason: The app pins the server key, so a forged cert breaks it.
+  - name: decrypt-the-rest
+    match: {any: true}
+    action: decrypt
+
+profile:                          # the decryption profile: the server's own certificate
+  expired: block
+  not_yet_valid: block
+  revoked: block
+  untrusted_issuer: forward-untrust
+  hostname_mismatch: forward-untrust
+  revocation_unknown: allow
+  min_tls_version: "1.2"
+
+revocation:
+  method: crl                     # crl | ocsp | both
+  validator_ttl: 60s              # cache time for OCSP answers (ocsp and both only)
+
+trust:
+  upstream_roots: /etc/squid/pki/upstream-roots.pem
+  intermediate_store: /etc/squid/pki/foreign-intermediates.pem
+  crl_file: /etc/squid/pki/pub-issuing.crl.pem
